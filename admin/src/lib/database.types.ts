@@ -1,0 +1,245 @@
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+
+  "public": {
+          Tables: {
+            "categories": {
+                  Row: {
+                    "created_at": string,"display_order": number,"id": string,"name_en": string,"name_fr": string,"slug": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"display_order"?: number,"id"?: string,"name_en": string,"name_fr": string,"slug": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"display_order"?: number,"id"?: string,"name_en"?: string,"name_fr"?: string,"slug"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                },"event_series": {
+                  Row: {
+                    "created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"id": string,"slug": string,"status": string,"title_en": string | null,"title_fr": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"id"?: string,"slug": string,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"id"?: string,"slug"?: string,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                },"media_assets": {
+                  Row: {
+                    "alt_text_en": string | null,"alt_text_fr": string | null,"created_at": string,"credits": string | null,"duration_seconds": number | null,"external_id": string | null,"file_size_bytes": number | null,"height": number | null,"id": string,"media_type": string,"mime_type": string | null,"object_path": string | null,"original_filename": string | null,"provider": string | null,"storage_bucket": string | null,"updated_at": string,"width": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alt_text_en"?: string | null,"alt_text_fr"?: string | null,"created_at"?: string,"credits"?: string | null,"duration_seconds"?: number | null,"external_id"?: string | null,"file_size_bytes"?: number | null,"height"?: number | null,"id"?: string,"media_type": string,"mime_type"?: string | null,"object_path"?: string | null,"original_filename"?: string | null,"provider"?: string | null,"storage_bucket"?: string | null,"updated_at"?: string,"width"?: number | null
+                  }
+                  Update: {
+                    "alt_text_en"?: string | null,"alt_text_fr"?: string | null,"created_at"?: string,"credits"?: string | null,"duration_seconds"?: number | null,"external_id"?: string | null,"file_size_bytes"?: number | null,"height"?: number | null,"id"?: string,"media_type"?: string,"mime_type"?: string | null,"object_path"?: string | null,"original_filename"?: string | null,"provider"?: string | null,"storage_bucket"?: string | null,"updated_at"?: string,"width"?: number | null
+                  }
+                  Relationships: [
+
+                  ]
+                },"project_media": {
+                  Row: {
+                    "display_order": number,"media_asset_id": string,"placement": string,"project_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_order"?: number,"media_asset_id": string,"placement": string,"project_id": string
+                  }
+                  Update: {
+                    "display_order"?: number,"media_asset_id"?: string,"placement"?: string,"project_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_media_media_asset_id_fkey"
+      columns: ["media_asset_id"]
+isOneToOne: false
+      referencedRelation: "media_assets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_media_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"projects": {
+                  Row: {
+                    "attendance": number | null,"category_id": string | null,"created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"end_date": string | null,"event_date": string | null,"event_series_id": string | null,"id": string,"involvement_en": string | null,"involvement_fr": string | null,"is_featured": boolean,"location": string | null,"published_at": string | null,"slug": string | null,"status": string,"title_en": string | null,"title_fr": string | null,"updated_at": string,"venue": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attendance"?: number | null,"category_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"end_date"?: string | null,"event_date"?: string | null,"event_series_id"?: string | null,"id"?: string,"involvement_en"?: string | null,"involvement_fr"?: string | null,"is_featured"?: boolean,"location"?: string | null,"published_at"?: string | null,"slug"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string,"venue"?: string | null
+                  }
+                  Update: {
+                    "attendance"?: number | null,"category_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"end_date"?: string | null,"event_date"?: string | null,"event_series_id"?: string | null,"id"?: string,"involvement_en"?: string | null,"involvement_fr"?: string | null,"is_featured"?: boolean,"location"?: string | null,"published_at"?: string | null,"slug"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string,"venue"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_category_id_fkey"
+      columns: ["category_id"]
+isOneToOne: false
+      referencedRelation: "categories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_event_series_id_fkey"
+      columns: ["event_series_id"]
+isOneToOne: false
+      referencedRelation: "event_series"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"team_members": {
+                  Row: {
+                    "created_at": string,"is_active": boolean,"role": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"is_active"?: boolean,"role": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"is_active"?: boolean,"role"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "admin_membership_role":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "public": {
+          Enums: {
+
+          }
+        }
+} as const

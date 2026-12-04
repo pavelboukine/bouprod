@@ -46,6 +46,22 @@ When an application needs Supabase access, use the names in [.env.example](.env.
 
 For schema changes and policy tests, see [local migrations and tests](docs/ARCHITECTURE.md#local-migrations-and-tests).
 
+## Administration app
+
+The standalone app in `admin/` uses React, Vite, TypeScript, Tailwind CSS, shadcn/ui (Radix), Lucide, React Router, and Supabase JS. It uses npm with a committed lockfile and runs on its own loopback port.
+
+Start local BOUPROD Supabase first. From `admin/`, run `npm ci`, then copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to `http://127.0.0.1:55321` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the local publishable key. The legacy local anon key is also supported. Run `supabase status` from the repository root in a private terminal to find the client-safe key. Keep privileged keys out of Vite variables.
+
+Run `npm run dev` from `admin/` and open [the local admin app](http://127.0.0.1:5174/). Press Ctrl+C to stop Vite. See [local administrator provisioning](docs/ARCHITECTURE.md#first-local-administrator) before first sign-in.
+
+From `admin/`, run `npm run typecheck`, `npm run lint`, and `npm run build`. `npm test` runs the integration suite with desktop Chrome installed and the local Supabase stack running. The suite starts Vite on port 5174 and uses temporary local accounts and content that it removes after testing. Stop any manually started Vite process before running it. Run [database tests and lint](docs/ARCHITECTURE.md#local-migrations-and-tests) from the repository root.
+
+Regenerate the checked-in types after applying schema changes locally. Run this from the repository root.
+
+```sh
+supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1{/^$/d;}' > admin/src/lib/database.types.ts
+```
+
 ## Project documentation
 
 - [Project scope](docs/PROJECT_SCOPE.md)

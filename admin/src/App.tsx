@@ -1,0 +1,78 @@
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router'
+import { LoaderCircle } from 'lucide-react'
+import { AuthScreen, SignIn, SignOutButton } from '@/auth/sign-in'
+import { useAdminSession } from '@/auth/use-admin-session'
+import { Button } from '@/components/ui/button'
+import { supabase } from '@/lib/supabase'
+import type { AdminClient } from '@/lib/supabase'
+
+const AdminLayout = lazy(() => import('@/layouts/admin-layout'))
+const Overview = lazy(() => import('@/pages/overview'))
+
+function AccessLoading() {
+  return <AuthScreen><p role="status" className="loading-status"><LoaderCircle className="animate-spin" /> Checking access…</p></AuthScreen>
+}
+
+function ModuleStatus({ name, allowed }: { name: string; allowed: boolean }) {
+  return (
+    <section className="page-intro">
+      <h1>{allowed ? name : 'Administrator access required'}</h1>
+      <p className="muted">{allowed ? 'This module is planned.' : 'This area is available to administrators.'}</p>
+      <Link to="/" className="text-link">Back to overview</Link>
+    </section>
+  )
+}
+
+function AdminRoutes({ client }: { client: AdminClient }) {
+  const { session, authorization, retry } = useAdminSession(client)
+
+  if (session === undefined || (session && !authorization)) {
+    return <AccessLoading />
+  }
+
+  if (!session) {
+    return (
+      <Routes>
+        <Route path="/sign-in" element={<SignIn client={client} />} />
+        <Route path="*" element={<Navigate to="/sign-in" replace />} />
+      </Routes>
+    )
+  }
+
+  if (authorization?.kind !== 'allowed') {
+    const denied = authorization?.kind === 'denied'
+    return (
+      <AuthScreen>
+        <h2 className="access-heading">{denied ? 'Access denied' : 'Access could not be verified'}</h2>
+        <p role="alert" className="muted auth-description">
+          {denied ? 'This account does not have an active BOUPROD team membership.' : 'Try checking your membership again or sign out.'}
+        </p>
+        <div className="auth-actions">
+          {!denied && <Button onClick={retry}>Try again</Button>}
+          <SignOutButton client={client} />
+        </div>
+      </AuthScreen>
+    )
+  }
+
+  const { role } = authorization
+  const isAdmin = role === 'administrator'
+  return (
+    <Routes>
+      <Route element={<AdminLayout client={client} email={session.user.email ?? 'Team member'} role={role} />}>
+        <Route index element={<Overview client={client} />} />
+        <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
+        <Route path="inquiries" element={<ModuleStatus name="Inquiries" allowed={isAdmin} />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  if (!supabase) {
+    return <AuthScreen><p role="alert" className="form-error">Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in admin/.env.local, then restart the dev server.</p></AuthScreen>
+  }
+  return <BrowserRouter><Suspense fallback={<AccessLoading />}><AdminRoutes client={supabase} /></Suspense></BrowserRouter>
+}

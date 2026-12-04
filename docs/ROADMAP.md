@@ -6,7 +6,7 @@
 | 1 · Project foundation | Complete. Established repository conventions, project documentation, and collaboration boundaries. |
 | 2 · Supabase foundation | Complete. Initialized the local stack and verified service health, loopback bindings, and isolation from the existing stack. Documented environment and hosted-project boundaries. |
 | 3 · Content schema and security | Complete. Implemented the six core tables, bilingual publication rules, and database access policies. Verified clean migration replay, role-based tests, and anonymous REST reads locally. Storage object policies remain part of Phase 5. |
-| 4 · Administration authentication | Establish team sign-in and access management. Verify role restrictions against the agreed permission model. |
+| 4 · Administration authentication | Complete. Added the standalone admin app, email/password sign-in, active membership checks, role-gated routes, and a read-only dashboard. Verified local browser and database tests. |
 | 5 · Project and media management | Build project, series, edition, and media workflows, including publication, featuring, and ordering. |
 | 6 · Additional content and inquiry management | Add supporting content workflows and implement inquiry submission, storage, email notification, and dashboard review. |
 | 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |

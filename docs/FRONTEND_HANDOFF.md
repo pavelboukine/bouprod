@@ -2,6 +2,8 @@
 
 Matia owns the public frontend framework, navigation, layouts, visual design, typography, responsive behavior, and motion. Pavel owns Supabase, authentication and permissions, media workflows, administration, inquiries, content population, and integration support.
 
+The standalone administration application uses React, Vite, and its own dependencies inside `admin/`. Matia retains ownership of the public frontend stack and continues to integrate through the framework-independent Supabase content contract.
+
 ## Core public read contract
 
 Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publishable key in the `apikey` header. The following read queries use public permissions. Keep privileged keys out of the public frontend.
