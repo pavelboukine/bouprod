@@ -23,6 +23,8 @@ node_modules/
 
 # Local deployment metadata and logs
 .vercel/
+/supabase/.temp/
+/supabase/.branches/
 *.log
 
 # macOS metadata

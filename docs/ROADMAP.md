@@ -3,8 +3,8 @@
 | Phase | Work |
 | --- | --- |
 | 0 · Repository discovery | Complete. Inspected the static page, assets, Git setup, and local tooling. |
-| 1 · Project foundation | Current. Establish repository conventions, project documentation, and collaboration boundaries. |
-| 2 · Supabase foundation | Establish the Supabase project and development workflow. Document environment configuration and credential boundaries. |
+| 1 · Project foundation | Complete. Established repository conventions, project documentation, and collaboration boundaries. |
+| 2 · Supabase foundation | Complete. Initialized the local stack and verified service health, loopback bindings, and isolation from the existing stack. Documented environment and hosted-project boundaries. |
 | 3 · Content schema and security | Design schema and migrations, define localization and publication rules, and verify database and Storage access policies. |
 | 4 · Administration authentication | Establish team sign-in and access management. Verify role restrictions against the agreed permission model. |
 | 5 · Project and media management | Build project, series, edition, and media workflows, including publication, featuring, and ordering. |

@@ -9,6 +9,16 @@
 - Store inquiries securely and notify BOUPROD by email. Visitors can change page-specific defaults.
 - Collect and upload media incrementally. Keep large event media collections outside Git. Expected inputs include professional and iPhone photos, short clips, recap videos, logos, and YouTube DJ sets.
 
+## Local and hosted Supabase
+
+BOUPROD has a dedicated hosted Supabase project. Local development uses isolated containers and requires no hosted login or link. See the [README](../README.md#local-supabase) for local setup and service addresses.
+
+If hosted access is needed later, confirm the BOUPROD project reference in its Supabase dashboard, then run `supabase login` and `supabase link <BOUPROD_PROJECT_REF>` from this checkout. For CLI versions that take the reference as a flag, use `supabase link --project-ref <BOUPROD_PROJECT_REF>`. Linking records the remote target locally. Remote-targeting commands can affect the hosted project, and applying hosted migrations requires approval.
+
+Use the environment's publishable key for client access under database and Storage policies. Keep privileged keys, database passwords, and CLI access tokens out of client code, Git, and shared logs.
+
+Starting in Phase 3, create versioned SQL migrations with `supabase migration new <name>` and review the SQL in `supabase/migrations/`. Test migrations against the local stack. From the local checkout, `supabase db reset` rebuilds the local database from migrations and configured seeds, discarding local data. Confirm the target before running database commands. Check policy behavior locally before proposing a hosted rollout.
+
 ## Responsibilities
 
 Pavel owns backend architecture, Supabase, authentication and authorization, media management, administration, inquiries, content population, technical documentation, and deployment and integration support. Matia owns the public frontend framework, visual design, layouts, typography, responsive behavior, animations, and creative implementation, including Three.js or WebGL where appropriate.
