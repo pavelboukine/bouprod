@@ -19,7 +19,7 @@ Projects and series start as drafts and may be published or archived. Publishing
 
 ## Deletion and media
 
-Deleting a project removes its link rows and preserves reusable assets. Removing a referenced asset, category, or series is restricted. Reassign or remove its references first. Public media metadata becomes visible when at least one visible project references it. A private project that reuses the same asset stays private. Metadata eligibility does not authorize downloads. See [architecture](ARCHITECTURE.md#content-authorization) for future Storage rules.
+Deleting a project removes its link rows and preserves reusable assets. Removing a referenced asset, category, or series is restricted. Reassign or remove its references first. Public media metadata becomes visible when at least one visible project references it. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
 
 ## Deferred
 

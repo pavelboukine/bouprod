@@ -10,8 +10,8 @@ Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publi
 
 - Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. Sort by `display_order`, then slug for a stable tie-breaker. Draft and archived projects are hidden. Published editions also require a published `event_series`.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
-- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association. Storage URLs and downloads are pending media management.
-- Snowy Après can use its own layout with the same series and editions data. Localized routes, media delivery URLs, homepage configuration, Music, and the inquiry submission contract remain open.
+- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association. Use the private Storage delivery contract below for hosted assets.
+- Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, Music, and the inquiry submission contract remain open.
 
 ### Example API paths
 
@@ -24,3 +24,9 @@ GET /rest/v1/event_series?slug=eq.snowy-apres&select=slug,title_en,title_fr,desc
 ```
 
 An absent or hidden project returns an empty result with this list-based query. Use [content model](CONTENT_MODEL.md) for field and relationship details and [project scope](PROJECT_SCOPE.md) for creative direction.
+
+## Public media delivery
+
+Select `storage_bucket` and `object_path` from visible `media_assets` for hosted files. Use the existing public Supabase client to call `storage.from(storage_bucket).createSignedUrl(object_path, 120)` when a source is needed. Storage checks visibility at signing time. Treat failures as unavailable media and request a fresh URL on expiry. Do not persist signed URLs or attach credentials to them. URLs already issued can remain usable until expiration after content becomes private.
+
+External YouTube records supply an external ID for embedding. They require no signing. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery) for formats and policy details.

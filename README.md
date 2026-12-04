@@ -83,6 +83,10 @@ The editor shows publication readiness. Publishing, archiving, featuring, and de
 
 Run `npm test -- --grep 'Projects|Project editor'` from `admin/` for the listing and editor checks against local Supabase.
 
+### Media storage
+
+Apply pending local migrations with `supabase migration up` from the repository root to provision the private media bucket. Run `npm test -- media-storage.spec.ts` from `admin/` for local Storage API integration checks. The helper and bucket workflows are documented under [media storage and delivery](docs/ARCHITECTURE.md#media-storage-and-delivery).
+
 ## Project documentation
 
 - [Project scope](docs/PROJECT_SCOPE.md)

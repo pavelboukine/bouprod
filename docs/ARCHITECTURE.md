@@ -44,7 +44,21 @@ All six content tables use row-level security. Supabase's authenticated database
 
 Inactive staff have ordinary signed-in permissions. The private schema is outside the Data API. Its membership helper resolves only the caller's active role and uses a fixed empty search path. Execution is granted to the authenticated role for policy evaluation, while the schema grants no client usage. Membership management and the first-admin bootstrap have separate privilege boundaries.
 
-**Future Storage policies.** Phase 3 controls media metadata only. Use private buckets for drafts and protected assets, and verify object read access against a visible project association or authorized staff before issuing short-lived signed URLs. Authorize upload, replacement, and deletion separately, scope them to BOUPROD's approved buckets and paths, and validate files server-side. Test draft-only, shared, archived, and unlinked media along with objects already issued a signed URL, which may remain usable until expiry. Buckets and object policies belong to the media management phase.
+## Media storage and delivery
+
+BOUPROD uses the private `bouprod-media` bucket, created by the [Storage migration](../supabase/migrations/20261204074243_secure_media_storage.sql). The bucket limit is 24 MiB per object. It accepts JPEG, PNG, WebP, MP4, and WebM MIME types. Convert HEIC, RAW, TIFF, MOV, and other source formats to a supported web-ready format before upload. Direct SVG upload needs a sanitization and delivery design. YouTube records use a provider ID and have no Storage object.
+
+Active staff can read the bucket and perform standard authenticated uploads into generated `assets/<uuid>.<ext>` paths. The bucket allowlist and size cap are enforced by Storage. The upload client also checks file headers as an early validation step. These checks do not decode or scan files. Upload access is limited to trusted staff, and stronger content validation is an open deployment decision. Signed uploads, overwrites, and client-side object deletion are unavailable. The database still restricts deletion of media records referenced by projects.
+
+Public clients may read or sign a known object only when a visible media record references it. Metadata RLS inherits visibility through project links, published projects, and published event series for editions. An asset used by at least one visible project remains eligible even if another association is private. Public callers cannot list the bucket. The client signs on demand for 120 seconds and coalesces concurrent requests within the same session. Previously issued signed URLs may continue to work until expiry after a project or series is unpublished. The 120-second value is a client convention. Direct Storage callers supply their own expiry. A hosted deployment that requires an enforced ceiling needs a trusted signing endpoint and a policy that disables direct signing for public callers.
+
+### Upload and recovery
+
+The upload helper uses an immutable random object path and keeps the original filename in media metadata. It registers metadata only after a successful upload and verification of the stored object's size and MIME type. Replacement should use a new object path. Existing links can then be migrated deliberately during future media management.
+
+If registration fails, keep the receipt from `MediaRegistrationError` and call `registerUploadedMedia` again. The receipt identifies the same object and metadata row. Retrying confirms an existing matching record without overwriting it. If the upload response itself is lost, the error gives the generated path for operator investigation and the client creates no metadata row. An operator may remove an abandoned object only after confirming there is no media record at that path and no pending registration. Use the privileged Storage API or Dashboard for removal so it deletes the bytes as well as the Storage metadata. Keep credentials out of the browser and routine admin workflows.
+
+Phase 5.4 can add authenticated TUS resumable uploads for larger files, including progress and retry. Review the required operation-specific policies at that point and preserve immutable paths. Image optimization, video encoding and delivery strategy, coordinated replacement and deletion, and origin isolation for hosted delivery remain open. Apply the bucket migration to hosted Supabase only with deployment approval and verify policies and limits against its Storage version.
 
 ## Administration authentication
 
@@ -81,7 +95,7 @@ Pavel owns backend architecture, Supabase, authentication and authorization, med
 
 - Matia will choose the public frontend stack. The admin deployment arrangement remains open.
 - Refine the public read contract with Matia, including locale selection, routing, and media delivery URLs.
-- Design invitations, recovery, and the team provisioning interface. Add and test Storage policies during media management.
+- Design invitations, recovery, and the team provisioning interface.
 - Decide how to enforce inquiry validation and abuse controls, deliver email, and handle retention and notification failures.
 - Decide video hosting, image and video optimization, and delivery strategy.
 - Confirm the Vercel production branch, preview behavior, and environment configuration before launch work.
