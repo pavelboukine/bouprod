@@ -12,7 +12,6 @@ import type { AdminClient } from '@/lib/supabase'
 import logo from '@/assets/bouprod.png'
 
 const workspace = [
-  { label: 'Projects', icon: FolderOpen },
   { label: 'Event series', icon: CalendarRange },
   { label: 'Media library', icon: Images },
   { label: 'Categories', icon: Tags },
@@ -39,7 +38,10 @@ function Navigation({ role }: { role: TeamRole }) {
         <section key={group.name} className="nav-group" aria-label={group.name}>
           <h2>{group.name}</h2>
           {group.name === 'Workspace' && (
-            <NavLink to="/" end className="nav-row"><LayoutDashboard /> Overview</NavLink>
+            <>
+              <NavLink to="/" end className="nav-row"><LayoutDashboard /> Overview</NavLink>
+              <NavLink to="/projects" className="nav-row"><FolderOpen /> Projects</NavLink>
+            </>
           )}
           <ul>
             {group.items.map(({ label, icon: Icon }) => (
@@ -57,7 +59,7 @@ function Navigation({ role }: { role: TeamRole }) {
 export default function AdminLayout({ client, email, role }: { client: AdminClient; email: string; role: TeamRole }) {
   const { busy, error, signOut } = useSignOut(client)
   const { pathname } = useLocation()
-  const pageTitle = pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
+  const pageTitle = pathname === '/projects' ? 'Projects' : pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (
     <div className="admin-layout">

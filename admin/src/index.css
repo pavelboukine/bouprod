@@ -228,3 +228,37 @@ body { margin: 0; min-width: 320px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+.overview-project-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.overview-project-header .text-link { margin: 0; font-size: 0.85rem; }
+.project-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 0.85rem; padding: 1rem; border: 1px solid var(--border); border-radius: 0.55rem; background: var(--card); }
+.project-controls .field { flex: 1 1 8rem; font-size: 0.8rem; font-weight: 550; min-width: 0; }
+.project-controls .project-search { flex-basis: 14rem; }
+.project-controls input, .project-controls select { height: 2.65rem; min-height: 2.65rem; }
+.project-controls select { border: 1px solid var(--input); border-radius: 0.5rem; padding-inline: 0.6rem; background: var(--background); width: 100%; }
+.project-search-input { position: relative; }
+.project-search-input svg { position: absolute; top: 0.82rem; left: 0.7rem; pointer-events: none; color: var(--muted-foreground); }
+.project-search-input input { padding-left: 2.15rem; }
+.project-results-header, .project-pagination { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-block: 1rem; font-size: 0.83rem; }
+.project-view-controls, .project-badges { display: flex; gap: 0.3rem; }
+.project-table-scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 0.55rem; }
+.project-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.83rem; }
+.project-table th, .project-table td { padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--border); min-width: 5rem; }
+.project-table tr:last-child > * { border-bottom: none; }
+.project-table thead th { border-bottom: 1px solid var(--border); }
+.project-table thead { background: var(--muted); color: var(--muted-foreground); }
+.project-table tbody th { min-width: 10rem; font-weight: 600; overflow-wrap: anywhere; }
+.project-table time { white-space: nowrap; }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.85rem; }
+.project-tile { height: 100%; padding-top: 0; overflow: hidden; }
+.project-cover { aspect-ratio: 16 / 7; display: grid; place-items: center; background: #222227; color: var(--muted-foreground); }
+.project-tile-content { display: grid; gap: 0.65rem; overflow-wrap: anywhere; }
+.project-tile-content h2 { font-weight: 650; }
+.project-tile-content dl { display: grid; gap: 0.32rem; font-size: 0.8rem; }
+.project-tile-content dl div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.35rem; }
+.project-tile-content dt { color: var(--muted-foreground); }
+.project-empty { border-top: 0; }
+@media (max-width: 480px) {
+  .project-controls .project-search { flex-basis: 100%; }
+  .project-pagination { flex-wrap: wrap; }
+}

@@ -168,7 +168,7 @@ test('dashboard uses real counts and displays recent projects', async ({ page })
   const before = counts()
   const errors: string[] = []
   page.on('pageerror', () => errors.push('page error'))
-  page.on('console', message => { if (message.type() === 'error') errors.push('console error') })
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
   await page.goto('/')
   await login(page, users.administrator.email)
   const totals = page.getByRole('region', { name: 'Content totals' })
@@ -233,4 +233,132 @@ test('an expired session with a rejected refresh returns to sign-in', async ({ p
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole('heading', { name: 'Overview' })).toHaveCount(0)
+})
+
+test('Projects navigation opens the real empty portfolio for an administrator', async ({ page }) => {
+  const expected = sql(`select count(*), count(*) filter (where status='published'),
+    count(*) filter (where status='draft'), count(*) filter (where status='archived') from public.projects;`).split('|')
+  await page.goto('/')
+  await login(page, users.administrator.email)
+  await page.getByRole('link', { name: 'View projects' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  await expect(page.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('region', { name: 'Project totals' }).locator('.metric-value')).toHaveText(expected)
+  if (expected[0] === '0') await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible()
+})
+
+test('Projects denies visitors and signed-in non-members', async ({ page }) => {
+  const reads: string[] = []
+  page.on('request', request => { if (new URL(request.url()).pathname === '/rest/v1/projects') reads.push(request.method()) })
+  await page.goto('/projects')
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await login(page, users.nonmember.email)
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  await page.goto('/projects')
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  expect(reads).toEqual([])
+})
+
+test('Projects lets editors search, filter, sort and paginate in either view', async ({ page }) => {
+  const key = `listing-${suffix}`
+  const marker = `Listing ${suffix}`
+  const punctuation = String.raw`"Festival", (100%_*) \ Finale`
+  const base = sql(`select count(*), count(*) filter (where status='published'),
+    count(*) filter (where status='draft'), count(*) filter (where status='archived') from public.projects;`).split('|')
+  sql(`begin;
+    insert into public.categories (slug,name_en,name_fr) values ('${key}', '${marker} category','Catégorie');
+    insert into public.event_series (slug,title_en) values ('${key}', '${marker} series');
+    insert into public.projects (slug,title_en,title_fr,description_en,description_fr,event_date,venue,category_id,event_series_id,is_featured,status)
+      select '${key}-'||i, case when i=13 then null else '${marker} '||lpad(i::text,2,'0') end,
+      case when i=13 then '${marker} Été' else 'Projet' end, 'Description','Description',
+      case when i=13 then null else date '2026-01-01' + i end,
+      case when i=1 then $venue$${punctuation}$venue$ end,
+      case when i=13 then null else c.id end, case when i=1 then s.id end, i=1,
+      case when i=1 then 'published' when i=2 then 'archived' else 'draft' end
+      from generate_series(1,13) i cross join public.categories c cross join public.event_series s where c.slug='${key}' and s.slug='${key}';
+    insert into public.projects (slug, venue) values ('${key}-untitled', '${marker} only venue');
+    commit;`)
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await login(page, users.editor.email)
+    await page.getByRole('button', { name: 'Open navigation' }).click()
+    await page.getByRole('dialog').getByRole('link', { name: 'Projects', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+    const search = page.getByRole('searchbox', { name: 'Search projects' })
+    const results = page.getByRole('region', { name: 'Projects results' })
+    const table = results.getByRole('table')
+    const rows = table.locator('tbody tr')
+    await expect(page.getByRole('region', { name: 'Project totals' }).locator('.metric-value')).toHaveText(
+      base.map((value, index) => String(Number(value) + [14, 1, 12, 1][index])),
+    )
+    await search.fill(marker)
+    await page.getByLabel('Sort by').selectOption('oldest')
+    await expect(rows).toHaveCount(12)
+    await expect(rows.first()).toContainText(marker + ' 01')
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(rows).toHaveCount(2)
+    await expect(table.getByText(marker + ' Été')).toBeVisible()
+    await expect(table.getByText('Untitled project')).toBeVisible()
+    await expect(table.getByText('No category')).toHaveCount(2)
+    await expect(table.getByText('No date')).toHaveCount(2)
+
+    await page.getByLabel('Sort by').selectOption('newest')
+    await expect(rows.first()).toContainText(marker + ' 12')
+    await page.getByLabel('Sort by').selectOption('title')
+    await expect(rows.first()).toContainText(marker + ' 01')
+    await search.fill(marker + ' ÉtÉ')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText(marker + ' Été')
+    await search.fill(punctuation)
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText(marker + ' 01')
+    await search.fill(marker + ' 02')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText(/archived/i)
+
+    await search.fill(marker)
+    await page.getByLabel('Status', { exact: true }).selectOption('draft')
+    await page.getByLabel('Category', { exact: true }).selectOption({ label: marker + ' category' })
+    await expect(rows).toHaveCount(10)
+    await page.getByLabel('Event series', { exact: true }).selectOption({ label: marker + ' series' })
+    await expect(results.getByRole('heading', { name: 'No matching projects' })).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('published')
+    await page.getByLabel('Featured', { exact: true }).selectOption('yes')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText(marker + ' 01')
+    await page.getByRole('button', { name: 'Grid view' }).click()
+    await expect(results.getByRole('list', { name: 'Project cards' }).getByRole('heading', { name: marker + ' 01' })).toBeVisible()
+    await expect(table).toHaveCount(0)
+    expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Grid view' })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'List view' }).click()
+    await expect(table).toBeVisible()
+    await page.getByLabel('Featured', { exact: true }).selectOption('yes')
+    await page.getByRole('button', { name: 'Reset filters' }).click()
+    await expect(page.getByLabel('Featured', { exact: true })).toHaveValue('')
+  } finally {
+    sql(`begin;
+      delete from public.projects where slug like '${key}-%';
+      delete from public.event_series where slug = '${key}';
+      delete from public.categories where slug = '${key}';
+      commit;`)
+  }
+})
+
+test('Projects reports a listing failure and retries without showing an empty portfolio', async ({ page }) => {
+  const path = /\/rest\/v1\/projects\?/
+  await page.route(path, route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 403, json: { message: 'Test listing failure' } })
+    : route.continue())
+  await page.goto('/')
+  await login(page, users.administrator.email)
+  await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText(/Projects could not be loaded/)
+  await expect(page.getByRole('heading', { name: 'No projects yet' })).toHaveCount(0)
+  await page.unroute(path)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('region', { name: 'Projects results' })).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

@@ -1,0 +1,55 @@
+import type { QueryData } from '@supabase/supabase-js'
+import type { AdminClient } from '@/lib/supabase'
+
+export const pageSize = 12
+export const statuses = ['published', 'draft', 'archived'] as const
+export const initialFilters = { search: '', status: '', category: '', series: '', featured: '', sort: 'updated', page: 0 }
+
+function projectQuery(client: AdminClient) {
+  return client.from('projects').select(
+    'id,title_en,title_fr,event_date,venue,status,is_featured,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr)',
+    { count: 'exact' },
+  )
+}
+
+export type Project = QueryData<ReturnType<typeof projectQuery>>[number]
+
+export async function fetchProjects(client: AdminClient, filters: typeof initialFilters, signal: AbortSignal) {
+  const query = projectQuery(client)
+  if (filters.search) {
+    // Quote the PostgREST operand after escaping PostgreSQL regex metacharacters.
+    const pattern = filters.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const operand = JSON.stringify(pattern)
+    query.or(['title_en', 'title_fr', 'venue'].map(column => column + '.imatch.' + operand).join(','))
+  }
+  if (filters.status) query.eq('status', filters.status)
+  if (filters.category) query.eq('category_id', filters.category)
+  if (filters.series) query.eq('event_series_id', filters.series)
+  if (filters.featured) query.eq('is_featured', filters.featured === 'yes')
+  if (filters.sort === 'title') {
+    query.order('title_en', { nullsFirst: false }).order('title_fr', { nullsFirst: false })
+  } else if (filters.sort === 'oldest' || filters.sort === 'newest') {
+    query.order('event_date', { ascending: filters.sort === 'oldest', nullsFirst: false })
+  } else {
+    query.order('updated_at', { ascending: false })
+  }
+  const start = filters.page * pageSize
+  const result = await query.order('id').range(start, start + pageSize - 1).abortSignal(signal)
+  if (result.status === 416 && filters.page > 0) return { rows: [], count: 0 }
+  if (result.error || result.count === null) throw new Error('Projects unavailable')
+  return { rows: result.data, count: result.count }
+}
+
+export async function fetchProjectOptions(client: AdminClient, signal: AbortSignal) {
+  const [categories, series, ...totals] = await Promise.all([
+    client.from('categories').select('id,name_en,name_fr').order('display_order').order('name_en').order('id').abortSignal(signal),
+    client.from('event_series').select('id,slug,title_en,title_fr').order('display_order').order('slug').abortSignal(signal),
+    ...['', ...statuses].map(status => {
+      const query = client.from('projects').select('id', { count: 'exact', head: true })
+      return (status ? query.eq('status', status) : query).abortSignal(signal)
+    }),
+  ])
+  const counts = totals.map(result => result.error ? null : result.count)
+  if (categories.error || series.error || !counts.every(count => count !== null)) throw new Error('Project options unavailable')
+  return { categories: categories.data, series: series.data, counts }
+}

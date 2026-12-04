@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { CalendarRange, CheckCircle2, FolderOpen, Images } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -73,7 +74,10 @@ export default function Overview({ client }: { client: AdminClient }) {
         ))}
       </section>
       <Card className="recent-card">
-        <CardHeader><CardTitle><h2>Recent projects</h2></CardTitle></CardHeader>
+        <CardHeader className="overview-project-header">
+          <CardTitle><h2>Recent projects</h2></CardTitle>
+          <Link to="/projects" className="text-link">View projects</Link>
+        </CardHeader>
         <CardContent>
           {result === null && <p className="muted">Loading projects…</p>}
           {result === 'error' && <p className="muted">Recent projects are unavailable.</p>}

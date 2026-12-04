@@ -54,13 +54,19 @@ Start local BOUPROD Supabase first. From `admin/`, run `npm ci`, then copy `.env
 
 Run `npm run dev` from `admin/` and open [the local admin app](http://127.0.0.1:5174/). Press Ctrl+C to stop Vite. See [local administrator provisioning](docs/ARCHITECTURE.md#first-local-administrator) before first sign-in.
 
-From `admin/`, run `npm run typecheck`, `npm run lint`, and `npm run build`. `npm test` runs the integration suite with desktop Chrome installed and the local Supabase stack running. The suite starts Vite on port 5174 and uses temporary local accounts and content that it removes after testing. Stop any manually started Vite process before running it. Run [database tests and lint](docs/ARCHITECTURE.md#local-migrations-and-tests) from the repository root.
+From `admin/`, run `npm run typecheck`, `npm run lint`, and `npm run build`. `npm test` runs the integration suite with desktop Chrome installed and the local Supabase stack running. The suite starts Vite on port 5174 and uses temporary local accounts and content that it removes after testing. Stop any manually started Vite process before running it. Run the suites sequentially so their fixtures stay separate. Run [database tests and lint](docs/ARCHITECTURE.md#local-migrations-and-tests) from the repository root.
 
 Regenerate the checked-in types after applying schema changes locally. Run this from the repository root.
 
 ```sh
 supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1{/^$/d;}' > admin/src/lib/database.types.ts
 ```
+
+### Projects module
+
+The admin [Projects page](http://127.0.0.1:5174/projects) is available to active administrators and editors. Portfolio totals cover all projects visible to the signed-in user. The list searches English and French titles and venue names and filters by publication status, category, series, and featured status. List and grid share the same 12-record server pages. Date sorts put undated projects last, and title sort uses English then French fields. The grid uses neutral placeholders until media management is available. Project creation and editing are planned for Phase 5.2.
+
+Run `npm test -- --grep Projects` from `admin/` for the Projects access, filtering, and presentation checks against local Supabase.
 
 ## Project documentation
 

@@ -9,6 +9,7 @@ import type { AdminClient } from '@/lib/supabase'
 
 const AdminLayout = lazy(() => import('@/layouts/admin-layout'))
 const Overview = lazy(() => import('@/pages/overview'))
+const Projects = lazy(() => import('@/pages/projects'))
 
 function AccessLoading() {
   return <AuthScreen><p role="status" className="loading-status"><LoaderCircle className="animate-spin" /> Checking access…</p></AuthScreen>
@@ -62,6 +63,7 @@ function AdminRoutes({ client }: { client: AdminClient }) {
     <Routes>
       <Route element={<AdminLayout client={client} email={session.user.email ?? 'Team member'} role={role} />}>
         <Route index element={<Overview client={client} />} />
+        <Route path="projects" element={<Projects client={client} />} />
         <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
         <Route path="inquiries" element={<ModuleStatus name="Inquiries" allowed={isAdmin} />} />
       </Route>
