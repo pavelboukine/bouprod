@@ -27,6 +27,6 @@ An absent or hidden project returns an empty result with this list-based query. 
 
 ## Public media delivery
 
-Select `storage_bucket` and `object_path` from visible `media_assets` for hosted files. Use the existing public Supabase client to call `storage.from(storage_bucket).createSignedUrl(object_path, 120)` when a source is needed. Storage checks visibility at signing time. Treat failures as unavailable media and request a fresh URL on expiry. Do not persist signed URLs or attach credentials to them. URLs already issued can remain usable until expiration after content becomes private.
+Select `storage_bucket`, `object_path`, and the optional `thumbnail_object_path` from visible `media_assets` for hosted files. Use the thumbnail for small previews and the main path for detail views. Both use the same authorization rules. Use the existing public Supabase client to call `storage.from(storage_bucket).createSignedUrl(object_path, 120)` when a source is needed. Storage checks visibility at signing time. Treat failures as unavailable media and request a fresh URL on expiry. Do not persist signed URLs or attach credentials to them. URLs already issued can remain usable until expiration after content becomes private. The 120-second duration used by the app is a client convention. Direct Storage clients may request a different duration.
 
 External YouTube records supply an external ID for embedding. They require no signing. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery) for formats and policy details.

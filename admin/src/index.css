@@ -299,3 +299,34 @@ body { margin: 0; min-width: 320px; }
 .editor-advanced summary { cursor: pointer; font-weight: 650; }
 .editor-advanced .field { margin-top: 0.75rem; }
 @media (max-width: 600px) { .editor-date-fields { grid-template-columns: minmax(0, 1fr); } }
+
+.media-uploads { margin-bottom: 1.25rem; }
+.media-drop { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1rem; border: 1px dashed var(--input); border-radius: 0.55rem; background: var(--card); }
+.media-drop > div { flex: 1 1 14rem; min-width: 0; }
+.media-drop h2 { font-weight: 650; }
+.media-drop p, .media-queue p, .media-results, .media-facts { font-size: 0.85rem; }
+.media-drop p { margin-top: 0.25rem; }
+.media-queue { margin-top: 0.75rem; }
+.media-queue ul { max-height: 20rem; overflow-y: auto; }
+.media-queue li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem 1rem; border-bottom: 1px solid var(--border); padding: 0.5rem; overflow-wrap: anywhere; font-size: 0.83rem; }
+.media-queue li > div { flex: 1 1 10rem; }
+.media-queue progress { display: block; width: min(100%, 8rem); }
+.media-results { margin-top: 0.8rem; }
+.media-result-count { margin-bottom: 0.65rem; }
+.media-tile { padding-block: 0; }
+.media-tile button { width: 100%; text-align: left; }
+.media-tile button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.media-tile-label { display: grid; gap: 0.35rem; padding: 0.65rem; }
+.media-tile-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-preview { overflow: hidden; }
+.media-preview img, .media-preview video { width: 100%; height: 100%; object-fit: contain; }
+.media-preview-placeholder { display: grid; justify-items: center; gap: 0.5rem; color: var(--muted-foreground); }
+.media-preview.detail { background: var(--background); border-radius: 0.4rem; padding: 0.25rem; min-height: 6rem; display: grid; place-items: center; }
+.media-preview.detail img, .media-preview.detail video { max-height: 45vh; }
+.media-details { max-width: min(100vw, 30rem) !important; width: 100%; overflow-y: auto; padding: 1.15rem; }
+.media-details header { padding-right: 2.5rem; overflow-wrap: anywhere; }
+.media-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 0.75rem; }
+.media-facts dt { color: var(--muted-foreground); }
+.media-metadata { display: grid; gap: 0.65rem; font-size: 0.85rem; }
+.media-metadata textarea, .media-metadata input { border: 1px solid var(--input); background: var(--background); padding: 0.45rem; border-radius: 0.4rem; }
+.media-metadata button { justify-self: start; }

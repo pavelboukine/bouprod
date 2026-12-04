@@ -13,6 +13,7 @@
 - Use sensible defaults for common operations. Keep technical details out of the main workflow and reveal uncommon options when needed.
 - Verify responsive layouts with one, several, and many records. Automated checks complement manual usability reviews.
 - Apply these principles across projects, media, event series, publishing, testimonials, partners, and inquiries.
+- Automatically prepare supported photos before upload. Preserve the source, normalize orientation and colour, strip sensitive metadata, and store only web variants. Verify codecs with representative real files and check large-file memory use and responsiveness.
 
 ## Git workflow
 

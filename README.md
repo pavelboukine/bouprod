@@ -83,7 +83,9 @@ The editor shows publication readiness. Publishing, archiving, featuring, and de
 
 Run `npm test -- --grep 'Projects|Project editor'` from `admin/` for the listing and editor checks against local Supabase.
 
-### Media storage
+### Media library
+
+Open the [Media library](http://127.0.0.1:5174/media) to drop or choose multiple files, browse assets, preview photos and clips, or edit English and French alternative text and credits. Photos are prepared in the browser before upload. JPEG, PNG, WebP and Apple iPhone DNG are supported on the tested desktop browser path. HEIC/HEIF requires a browser with native decoding, such as recent Safari. Source photos can be up to 100 MiB. Stored variants and direct MP4/WebM clips are limited to 24 MiB each. Leave the page open during transfers and use the individual retry actions for interrupted jobs. Completed assets survive refresh, while the in-progress queue does not.
 
 Apply pending local migrations with `supabase migration up` from the repository root to provision the private media bucket. Run `npm test -- media-storage.spec.ts` from `admin/` for local Storage API integration checks. The helper and bucket workflows are documented under [media storage and delivery](docs/ARCHITECTURE.md#media-storage-and-delivery).
 

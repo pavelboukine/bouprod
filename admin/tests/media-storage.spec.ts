@@ -137,12 +137,16 @@ test('Storage API enforces role, bucket size, MIME, path, and immutable uploads'
 
 test('Public downloads and signing follow project and series visibility', async () => {
   const shared = await put(administrator)
+  const thumbnailId = randomUUID()
+  const thumbnail = `assets/${thumbnailId}.thumb.png`
+  paths.add(thumbnail)
+  expect((await administrator.storage.from(mediaBucket).upload(thumbnail, file, {contentType: 'image/png'})).error).toBeNull()
   const draft = await put(editor)
   const archived = await put(editor)
   const hidden = await put(editor)
   const orphan = await put(editor)
   const unregistered = await put(editor)
-  const ids = Array.from({ length: 5 }, () => randomUUID())
+  const ids = [thumbnailId, ...Array.from({ length: 4 }, () => randomUUID())]
   const category = randomUUID()
   const series = randomUUID()
   const projects = Array.from({ length: 4 }, () => randomUUID())
@@ -156,6 +160,7 @@ test('Public downloads and signing follow project and series visibility', async 
       ('${projects[3]}','${fixture}-edition','Test','Test','Test','Test','published','${category}','${series}');
     insert into media_assets(id,media_type,storage_bucket,object_path)
       values ${[shared,draft,archived,hidden,orphan].map((path, index) => `('${ids[index]}','image','${mediaBucket}','${path}')`).join(',')};
+    update media_assets set thumbnail_object_path='${thumbnail}', thumbnail_size_bytes=${file.size} where id='${thumbnailId}';
     insert into project_media(project_id,media_asset_id,placement) values
       ('${projects[0]}','${ids[0]}','gallery'), ('${projects[1]}','${ids[0]}','gallery'),
       ('${projects[1]}','${ids[1]}','gallery'), ('${projects[2]}','${ids[2]}','gallery'), ('${projects[3]}','${ids[3]}','gallery');
@@ -166,6 +171,7 @@ test('Public downloads and signing follow project and series visibility', async 
   expect(signed.expiresAt).toBeLessThanOrEqual(Date.now() + mediaUrlLifetime * 1000)
   expect(signed.expiresAt).toBeGreaterThan(start)
   expect((await fetch(signed.url)).ok).toBeTruthy()
+  expect((await anonymous.storage.from(mediaBucket).createSignedUrl(thumbnail,120)).error).toBeNull()
   expect((await nonmember.storage.from(mediaBucket).download(shared)).error).toBeNull()
   const listed = await anonymous.storage.from(mediaBucket).list('assets')
   expect(listed.data ?? []).toEqual([])
@@ -181,6 +187,7 @@ test('Public downloads and signing follow project and series visibility', async 
   expect((await administrator.storage.from(mediaBucket).info(shared)).error).toBeNull()
   sql(`update projects set status='archived' where id='${projects[0]}';`)
   await expect(getMediaUrl(anonymous, reference)).rejects.toThrow('unavailable')
+  await expect(getMediaUrl(anonymous, { ...reference, object_path: thumbnail })).rejects.toThrow('unavailable')
   expect((await fetch(signed.url)).ok).toBeTruthy()
   const expired = await editor.storage.from(mediaBucket).createSignedUrl(draft, 1)
   expect(expired.error).toBeNull()
@@ -224,4 +231,249 @@ test('Client upload validates files, retries registration and deduplicates signi
   const urls = await Promise.all([getMediaUrl(client, asset), getMediaUrl(client, asset)])
   expect(urls[0]).toEqual(urls[1])
   expect(signRequests).toBe(1)
+})
+
+async function openLibrary(page: import('@playwright/test').Page, label: string) {
+  await page.goto('/media')
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await page.getByLabel('Email address').fill(`${label}-${fixture}@example.test`)
+  await page.getByLabel('Password', { exact: true }).evaluate((input, value) => {
+    ;(input as HTMLInputElement).value = value
+  }, password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  if (label === 'nonmember') {
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    return
+  }
+  await page.getByRole('link', { name: 'Media library', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Media library', exact: true })).toBeVisible()
+  page.on('request', request => {
+    const url = new URL(request.url())
+    const prefix = `/storage/v1/object/${mediaBucket}/`
+    if (request.method() === 'POST' && url.pathname.startsWith(prefix)) paths.add(url.pathname.slice(prefix.length))
+    if (request.method() === 'POST' && url.pathname.endsWith('/upload/resumable')) {
+      const metadata = request.headers()['upload-metadata']
+      const entry = metadata?.split(',').find(value => value.trim().startsWith('objectName '))
+      if (entry) paths.add(Buffer.from(entry.trim().slice('objectName '.length), 'base64').toString())
+    }
+  })
+}
+
+test('Media library prepares mixed uploads, previews images, edits copy, and protects storage identity', async ({ page }) => {
+  await openLibrary(page, 'editor')
+  const name = `${fixture}-transparent.png`
+  const largeName = `${fixture}-large.png`
+  const input = page.getByLabel('Choose media files')
+  const browserPng = async (width: number, height: number) => Buffer.from(await page.evaluate(([width, height]) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')!
+    context.fillStyle = 'red'
+    if (width > 1) context.fillRect(10, 10, 500, 500)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, [width, height]), 'base64')
+  await input.setInputFiles([
+    { name, mimeType: 'image/png', buffer: await browserPng(1, 1) },
+    { name: largeName, mimeType: 'image/png', buffer: await browserPng(2400, 4800) },
+    { name: `${fixture}-bad.dng`, mimeType: 'image/x-adobe-dng', buffer: Buffer.from('bad') },
+    { name: `${fixture}-corrupt.png`, mimeType: 'image/png', buffer: png.subarray(0, 9) },
+  ])
+  await expect(page.getByText('2 complete, 2 failed.')).toBeVisible()
+  await expect(page.getByText('This DNG is damaged or is not an Apple iPhone DNG.')).toBeVisible()
+  const records = await editor.from('media_assets').select().in('original_filename', [name, largeName])
+  expect(records.error).toBeNull()
+  expect(records.data).toHaveLength(2)
+  const row = records.data!.find(asset => asset.original_filename === largeName)!
+  expect([row.width, row.height]).toEqual([1920, 3840])
+  expect(row.thumbnail_object_path).toBeTruthy()
+  expect(row.thumbnail_size_bytes).toBeGreaterThan(0)
+  for (const asset of records.data!) {
+    paths.add(asset.object_path!)
+    paths.add(asset.thumbnail_object_path!)
+  }
+  const thumbnail = await editor.storage.from(mediaBucket).download(row.thumbnail_object_path!)
+  expect(thumbnail.error).toBeNull()
+  const image = await page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]))
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(bitmap, 0, 0)
+    const result = [bitmap.width, bitmap.height, context.getImageData(0, 0, 1, 1).data[3]]
+    bitmap.close()
+    return result
+  }, [...new Uint8Array(await thumbnail.data!.arrayBuffer())])
+  expect(image).toEqual([320, 640, 0])
+  expect((await editor.from('media_assets').update({ object_path: newPath() }).eq('id', row.id)).error?.code).toBe('42501')
+  expect((await administrator.from('media_assets').update({ thumbnail_object_path: null }).eq('id', row.id)).error?.code).toBe('42501')
+  await page.getByRole('searchbox', { name: 'Search filenames' }).fill(name)
+  const card = page.getByRole('button', { name: `Open ${name}` })
+  await expect(card).toBeVisible()
+  await expect.poll(() => card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+  await card.click()
+  await page.getByRole('textbox', { name: 'English alternative text' }).fill('Test photo')
+  await page.getByRole('textbox', { name: 'French alternative text' }).fill('Photo test')
+  await page.getByRole('textbox', { name: 'Media credit' }).fill('Test credit')
+  await page.getByRole('button', { name: 'Save metadata' }).click()
+  await expect(page.getByText('Metadata saved.')).toBeVisible()
+  const saved = await editor.from('media_assets').select('alt_text_en,alt_text_fr,credits,object_path').eq('id', records.data!.find(asset => asset.original_filename === name)!.id).single()
+  expect(saved.data).toMatchObject({ alt_text_en: 'Test photo', alt_text_fr: 'Photo test', credits: 'Test credit' })
+  await page.keyboard.press('Escape')
+  for (const [width, columns] of [[390, 1], [950, 2], [1280, 3]]) {
+    await page.setViewportSize({ width, height: 900 })
+    const grid = page.getByRole('list', { name: 'Media assets' })
+    expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns)
+    expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.getByLabel('Media type', { exact: true }).selectOption('video')
+  await expect(page.getByText('No matching assets')).toBeVisible()
+})
+
+test('Media library retries metadata using the same two stored objects', async ({ page }) => {
+  await openLibrary(page, 'admin')
+  const name = `${fixture}-recovery.png`
+  let uploads = 0
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith(`/storage/v1/object/${mediaBucket}/`)) uploads++
+  })
+  const registration = /\/rest\/v1\/media_assets\?/
+  await page.route(registration, route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 400, json: { code: 'TEST', message: 'Synthetic failure' } })
+    : route.continue())
+  const valid = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1])
+  await page.getByLabel('Choose media files').setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from(valid, 'base64') })
+  await expect(page.getByText('The file is stored. Retry to finish registering it.')).toBeVisible()
+  expect(uploads).toBe(2)
+  await page.unroute(registration)
+  await page.getByRole('button', { name: `Retry ${name}` }).click()
+  await expect(page.getByText('1 complete, 0 failed.')).toBeVisible()
+  expect(uploads).toBe(2)
+  expect((await administrator.from('media_assets').select('id', { count: 'exact', head: true }).eq('original_filename', name)).count).toBe(1)
+})
+
+test('Media library resumes an interrupted authenticated TUS transfer', async ({ page }) => {
+  await openLibrary(page, 'editor')
+  const name = `${fixture}-resume.webm`
+  const bytes = Buffer.alloc(7 * 1024 * 1024)
+  Buffer.from([26, 69, 223, 163]).copy(bytes)
+  let interrupted = false
+  let progressChunks = 0
+  await page.route('**/storage/v1/upload/resumable/**', route => {
+    if (route.request().method() === 'PATCH') {
+      progressChunks++
+      if (!interrupted && Number(route.request().headers()['upload-offset']) > 0) {
+        interrupted = true
+        return route.abort('connectionreset')
+      }
+    }
+    return route.continue()
+  })
+  await page.getByLabel('Choose media files').setInputFiles({ name, mimeType: 'video/webm', buffer: bytes })
+  await expect(page.getByText('1 complete, 0 failed.')).toBeVisible({ timeout: 20_000 })
+  expect(interrupted).toBeTruthy()
+  expect(progressChunks).toBeGreaterThanOrEqual(3)
+  const uploaded = await editor.from('media_assets').select('object_path,file_size_bytes').eq('original_filename', name).single()
+  expect(uploaded.data?.file_size_bytes).toBe(bytes.length)
+  if (uploaded.data?.object_path) paths.add(uploaded.data.object_path)
+})
+
+test('Media library is protected from signed-in non-members', async ({ page }) => {
+  await openLibrary(page, 'nonmember')
+  await page.goto('/media')
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  await expect(page.getByLabel('Choose media files')).toHaveCount(0)
+})
+
+test('Media library paginates server results without changing whole-library totals', async ({ page }) => {
+  sql(`insert into media_assets (media_type, storage_bucket, object_path, original_filename, file_size_bytes)
+    select 'image', 'test-only', '${fixture}-page-'||i||'.png', '${fixture}-page-'||lpad(i::text,2,'0')||'.png', 10
+    from generate_series(1,13) i;`)
+  try {
+    await openLibrary(page, 'admin')
+    const totals = page.getByRole('region', { name: 'Media totals' }).locator('.metric-value')
+    const expected = sql('select count(*) from public.media_assets;')
+    await expect(totals.first()).toHaveText(expected)
+    await page.getByRole('searchbox', { name: 'Search filenames' }).fill(fixture + '-page')
+    await page.getByLabel('Sort by', { exact: true }).selectOption('filename')
+    const cards = page.getByRole('list', { name: 'Media assets' }).getByRole('listitem')
+    await expect(cards).toHaveCount(12)
+    await expect(cards.first()).toContainText('-page-01.png')
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(cards).toHaveCount(1)
+    await expect(cards.first()).toContainText('-page-13.png')
+    await expect(totals.first()).toHaveText(expected)
+  } finally {
+    sql(`delete from media_assets where storage_bucket='test-only' and object_path like '${fixture}-page-%';`)
+  }
+})
+
+test('Media library plays a stored video and renews its preview when seeking after expiry', async ({ page }) => {
+  const name = `${fixture}-playback.webm`
+  await openLibrary(page, 'admin')
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 64
+    const context = canvas.getContext('2d')!
+    const stream = canvas.captureStream(15)
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = event => chunks.push(event.data)
+    const result = new Promise<number[]>(resolve => {
+      recorder.onstop = async () => resolve([...new Uint8Array(await new Blob(chunks).arrayBuffer())])
+    })
+    recorder.start()
+    for (let frame = 0; frame < 18; frame++) {
+      context.fillStyle = frame % 2 ? 'red' : 'blue'
+      context.fillRect(0, 0, 64, 64)
+      await new Promise(resolve => setTimeout(resolve, 75))
+    }
+    recorder.stop()
+    stream.getTracks().forEach(track => track.stop())
+    return result
+  })
+  await page.getByLabel('Choose media files').setInputFiles({ name, mimeType: 'video/webm', buffer: Buffer.from(bytes) })
+  await expect(page.getByText('1 complete, 0 failed.')).toBeVisible()
+  await expect(page.locator('video')).toHaveCount(0)
+  const stored = await administrator.from('media_assets').select('object_path').eq('original_filename', name).single()
+  expect(stored.error).toBeNull()
+  let signRequests = 0
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname ===
+      `/storage/v1/object/sign/${mediaBucket}/${stored.data?.object_path}`) signRequests++
+  })
+  await page.getByRole('button', { name: `Open ${name}` }).click()
+  const player = page.getByLabel('Video preview')
+  await expect(player).toBeVisible()
+  await player.evaluate(async (video: HTMLVideoElement) => { video.muted = true; await video.play() })
+  await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0.2)
+  expect(signRequests).toBe(1)
+  await page.clock.setFixedTime(new Date(Date.now() + 125_000))
+  await player.evaluate((video: HTMLVideoElement) => { video.pause(); video.currentTime = 0.1 })
+  await expect.poll(() => signRequests).toBe(2)
+  await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
+})
+
+test('An in-flight TUS upload loses access when its editor membership is revoked', async ({ page }) => {
+  await openLibrary(page, 'editor')
+  const name = `${fixture}-revoked.webm`
+  const bytes = Buffer.alloc(7 * 1024 * 1024)
+  Buffer.from([26, 69, 223, 163]).copy(bytes)
+  const email = `editor-${fixture}@example.test`
+  let revoked = false
+  await page.route('**/storage/v1/upload/resumable/**', route => {
+    if (!revoked && route.request().method() === 'PATCH') {
+      sql(`update team_members set is_active=false where user_id=(select id from auth.users where email='${email}');`)
+      revoked = true
+    }
+    return route.continue()
+  })
+  try {
+    await page.getByLabel('Choose media files').setInputFiles({ name, mimeType: 'video/webm', buffer: bytes })
+    await expect(page.getByText('0 complete, 1 failed.')).toBeVisible({ timeout: 15_000 })
+    expect(revoked).toBeTruthy()
+    expect((await administrator.from('media_assets').select('id', { count: 'exact', head: true }).eq('original_filename', name)).count).toBe(0)
+  } finally {
+    sql(`update team_members set is_active=true where user_id=(select id from auth.users where email='${email}');`)
+  }
 })

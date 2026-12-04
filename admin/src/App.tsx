@@ -9,6 +9,7 @@ import type { AdminClient } from '@/lib/supabase'
 
 const AdminLayout = lazy(() => import('@/layouts/admin-layout'))
 const Overview = lazy(() => import('@/pages/overview'))
+const MediaLibrary = lazy(() => import('@/pages/media-library'))
 const Projects = lazy(() => import('@/pages/projects'))
 const ProjectEditor = lazy(() => import('@/pages/project-editor'))
 
@@ -64,6 +65,7 @@ function AdminRoutes({ client }: { client: AdminClient }) {
     <Routes>
       <Route element={<AdminLayout client={client} email={session.user.email ?? 'Team member'} role={role} />}>
         <Route index element={<Overview client={client} />} />
+        <Route path="media" element={<MediaLibrary client={client} />} />
         <Route path="projects" element={<Projects client={client} />} />
         <Route path="projects/new" element={<ProjectEditor client={client} />} />
         <Route path="projects/:id" element={<ProjectEditor client={client} />} />

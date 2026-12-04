@@ -4,7 +4,7 @@ import type { AdminClient } from './supabase'
 
 export const maxMediaBytes = 24 * 1024 * 1024
 
-const formats = {
+export const formats = {
   'image/jpeg': { extension: 'jpg', kind: 'image' },
   'image/png': { extension: 'png', kind: 'image' },
   'image/webp': { extension: 'webp', kind: 'image' },
@@ -13,7 +13,7 @@ const formats = {
 } as const
 type MediaMime = keyof typeof formats
 
-async function validateFile(file: File): Promise<MediaMime> {
+export async function validateMediaFile(file: File): Promise<MediaMime> {
   const mime = file.type as MediaMime
   if (!Object.hasOwn(formats, mime)) throw new Error('Use a JPEG, PNG, WebP, MP4 or WebM file.')
   if (file.size <= 0 || file.size > maxMediaBytes) throw new Error('Choose a non-empty file no larger than 24 MiB.')
@@ -31,12 +31,15 @@ async function validateFile(file: File): Promise<MediaMime> {
   return mime
 }
 
-type MediaReceipt = {
+export type MediaReceipt = {
   id: string
   path: string
   mime: MediaMime
   originalFilename: string
   size: number
+  width?: number
+  height?: number
+  thumbnail?: { path: string; mime: 'image/webp' | 'image/png'; size: number }
 }
 
 export class MediaRegistrationError extends Error {
@@ -65,6 +68,14 @@ async function confirmRegistration(client: AdminClient, receipt: MediaReceipt): 
   if (infoError || !object || object.size !== receipt.size || object.contentType !== receipt.mime) {
     throw new Error('Upload could not be verified')
   }
+  if (receipt.thumbnail) {
+    const variant = receipt.thumbnail
+    if (variant.path !== `assets/${receipt.id}.thumb.${formats[variant.mime].extension}`) throw new Error('Invalid thumbnail path')
+    const thumbnail = await client.storage.from(mediaBucket).info(variant.path)
+    if (thumbnail.error || thumbnail.data.size !== variant.size || thumbnail.data.contentType !== variant.mime) {
+      throw new Error('Thumbnail upload could not be verified')
+    }
+  }
   const { data, error } = await client.from('media_assets').insert({
     id: receipt.id,
     storage_bucket: mediaBucket,
@@ -73,6 +84,10 @@ async function confirmRegistration(client: AdminClient, receipt: MediaReceipt): 
     original_filename: receipt.originalFilename,
     mime_type: receipt.mime,
     file_size_bytes: receipt.size,
+    width: receipt.width,
+    height: receipt.height,
+    thumbnail_object_path: receipt.thumbnail?.path,
+    thumbnail_size_bytes: receipt.thumbnail?.size,
   }).select().single()
   if (!error) return data
 
@@ -80,7 +95,9 @@ async function confirmRegistration(client: AdminClient, receipt: MediaReceipt): 
     const existing = await client.from('media_assets').select().eq('id', receipt.id).maybeSingle()
     const row = existing.data
     if (!existing.error && row?.storage_bucket === mediaBucket && row.object_path === receipt.path &&
-      row.mime_type === receipt.mime && row.file_size_bytes === receipt.size && row.original_filename === receipt.originalFilename) {
+      row.mime_type === receipt.mime && row.file_size_bytes === receipt.size && row.original_filename === receipt.originalFilename &&
+      row.thumbnail_object_path === (receipt.thumbnail?.path ?? null) && row.thumbnail_size_bytes === (receipt.thumbnail?.size ?? null) &&
+      row.width === (receipt.width ?? null) && row.height === (receipt.height ?? null)) {
       return row
     }
   }
@@ -88,7 +105,7 @@ async function confirmRegistration(client: AdminClient, receipt: MediaReceipt): 
 }
 
 export async function uploadMedia(client: AdminClient, file: File): Promise<Tables<'media_assets'>> {
-  const mime = await validateFile(file)
+  const mime = await validateMediaFile(file)
   const id = crypto.randomUUID()
   const path = `assets/${id}.${formats[mime].extension}`
   try {

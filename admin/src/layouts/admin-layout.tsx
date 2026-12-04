@@ -13,7 +13,6 @@ import logo from '@/assets/bouprod.png'
 
 const workspace = [
   { label: 'Event series', icon: CalendarRange },
-  { label: 'Media library', icon: Images },
   { label: 'Categories', icon: Tags },
 ]
 const additional = [
@@ -41,6 +40,7 @@ function Navigation({ role }: { role: TeamRole }) {
             <>
               <NavLink to="/" end className="nav-row"><LayoutDashboard /> Overview</NavLink>
               <NavLink to="/projects" className="nav-row"><FolderOpen /> Projects</NavLink>
+              <NavLink to="/media" className="nav-row"><Images /> Media library</NavLink>
             </>
           )}
           <ul>
@@ -59,7 +59,7 @@ function Navigation({ role }: { role: TeamRole }) {
 export default function AdminLayout({ client, email, role }: { client: AdminClient; email: string; role: TeamRole }) {
   const { busy, error, signOut } = useSignOut(client)
   const { pathname } = useLocation()
-  const pageTitle = pathname.startsWith('/projects') ? 'Projects' : pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
+  const pageTitle = pathname === '/media' ? 'Media library' : pathname.startsWith('/projects') ? 'Projects' : pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (
     <div className="admin-layout">

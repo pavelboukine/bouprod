@@ -1,0 +1,14 @@
+BOUPROD media codec notices
+
+libraw-wasm 1.6.0 bindings declare ISC in the package manifest.
+Binding and build source: https://github.com/ybouane/LibRaw-Wasm/tree/v1.6.0
+The separately built WebAssembly module includes LibRaw 0.22.1 under the
+CDDL 1.0 option. Corresponding source: https://github.com/LibRaw/LibRaw/tree/0.22.1
+See libraw-cddl.txt and libraw-copyright.txt. Build instructions and the
+Emscripten toolchain version are in the binding repository.
+Little CMS 2.19.1 source: https://github.com/mm2/Little-CMS/tree/lcms2.19.1
+See little-cms.txt.
+
+@jsquash/webp 1.5.0 is derived from Squoosh (Copyright 2020 Google Inc.).
+See jsquash-apache.txt and libwebp.txt for the encoder and included libwebp.
+Source: https://github.com/jamsinclair/jSquash/tree/main/packages/webp

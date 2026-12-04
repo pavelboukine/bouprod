@@ -34,14 +34,14 @@ export type Database = {
                   ]
                 },"media_assets": {
                   Row: {
-                    "alt_text_en": string | null,"alt_text_fr": string | null,"created_at": string,"credits": string | null,"duration_seconds": number | null,"external_id": string | null,"file_size_bytes": number | null,"height": number | null,"id": string,"media_type": string,"mime_type": string | null,"object_path": string | null,"original_filename": string | null,"provider": string | null,"storage_bucket": string | null,"updated_at": string,"width": number | null
+                    "alt_text_en": string | null,"alt_text_fr": string | null,"created_at": string,"credits": string | null,"duration_seconds": number | null,"external_id": string | null,"file_size_bytes": number | null,"height": number | null,"id": string,"media_type": string,"mime_type": string | null,"object_path": string | null,"original_filename": string | null,"provider": string | null,"storage_bucket": string | null,"thumbnail_object_path": string | null,"thumbnail_size_bytes": number | null,"updated_at": string,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "alt_text_en"?: string | null,"alt_text_fr"?: string | null,"created_at"?: string,"credits"?: string | null,"duration_seconds"?: number | null,"external_id"?: string | null,"file_size_bytes"?: number | null,"height"?: number | null,"id"?: string,"media_type": string,"mime_type"?: string | null,"object_path"?: string | null,"original_filename"?: string | null,"provider"?: string | null,"storage_bucket"?: string | null,"updated_at"?: string,"width"?: number | null
+                    "alt_text_en"?: string | null,"alt_text_fr"?: string | null,"created_at"?: string,"credits"?: string | null,"duration_seconds"?: number | null,"external_id"?: string | null,"file_size_bytes"?: number | null,"height"?: number | null,"id"?: string,"media_type": string,"mime_type"?: string | null,"object_path"?: string | null,"original_filename"?: string | null,"provider"?: string | null,"storage_bucket"?: string | null,"thumbnail_object_path"?: string | null,"thumbnail_size_bytes"?: number | null,"updated_at"?: string,"width"?: number | null
                   }
                   Update: {
-                    "alt_text_en"?: string | null,"alt_text_fr"?: string | null,"created_at"?: string,"credits"?: string | null,"duration_seconds"?: number | null,"external_id"?: string | null,"file_size_bytes"?: number | null,"height"?: number | null,"id"?: string,"media_type"?: string,"mime_type"?: string | null,"object_path"?: string | null,"original_filename"?: string | null,"provider"?: string | null,"storage_bucket"?: string | null,"updated_at"?: string,"width"?: number | null
+                    "alt_text_en"?: string | null,"alt_text_fr"?: string | null,"created_at"?: string,"credits"?: string | null,"duration_seconds"?: number | null,"external_id"?: string | null,"file_size_bytes"?: number | null,"height"?: number | null,"id"?: string,"media_type"?: string,"mime_type"?: string | null,"object_path"?: string | null,"original_filename"?: string | null,"provider"?: string | null,"storage_bucket"?: string | null,"thumbnail_object_path"?: string | null,"thumbnail_size_bytes"?: number | null,"updated_at"?: string,"width"?: number | null
                   }
                   Relationships: [
 
@@ -120,6 +120,11 @@ isOneToOne: false
           Functions: {
             "admin_membership_role":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"media_library_stats":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "images": number,"stored_bytes": number,"total": number,"videos": number
+            }[]
                            }
           }
           Enums: {
