@@ -17,7 +17,36 @@ If hosted access is needed later, confirm the BOUPROD project reference in its S
 
 Use the environment's publishable key for client access under database and Storage policies. Keep privileged keys, database passwords, and CLI access tokens out of client code, Git, and shared logs.
 
-Starting in Phase 3, create versioned SQL migrations with `supabase migration new <name>` and review the SQL in `supabase/migrations/`. Test migrations against the local stack. From the local checkout, `supabase db reset` rebuilds the local database from migrations and configured seeds, discarding local data. Confirm the target before running database commands. Check policy behavior locally before proposing a hosted rollout.
+## Local migrations and tests
+
+Create versioned SQL with `supabase migration new <name>`. From the repository root, confirm the database container is `supabase_db_bouprod`, its host endpoint is `127.0.0.1:55322`, and the CLI reports the local stack. Run these commands without remote target options.
+
+```sh
+supabase migration up
+supabase test db --network-id bouprod-local
+supabase db lint --schema public,private --fail-on warning
+```
+
+To verify a clean replay, first confirm the target and that existing local content, Auth, Storage, and other development data are disposable. Then run `supabase db reset --no-seed --network-id bouprod-local` and repeat the tests and lint. This resets the local database. The pgTAP fixtures run inside a transaction and roll back. Hosted migrations require separate approval.
+
+## Content authorization
+
+All six content tables use row-level security. Supabase's authenticated database role applies both to ordinary signed-in users and to staff. The caller's active row in `team_members` determines staff permissions. Auth metadata grants no staff access.
+
+| Access | Public or signed-in non-member | Editor | Administrator |
+| --- | --- | --- | --- |
+| Read categories and publicly visible content | Yes | Yes | Yes |
+| Read draft and archived content and private media metadata | No | Yes | Yes |
+| Create and edit core content, publish and archive | No | Yes | Yes |
+| Add, reorder, and remove project-media links | No | Yes | Yes |
+| Permanently delete core content | No | No | Yes, subject to references |
+| Read and manage memberships | No | No | Yes |
+
+Inactive staff have ordinary signed-in permissions. The private schema is outside the Data API. Its membership helper resolves only the caller's active role and uses a fixed empty search path. Execution is granted to the authenticated role for policy evaluation, while the schema grants no client usage. Membership management and the first-admin bootstrap have separate privilege boundaries.
+
+**First administrator, planned for Phase 4.** Once an authorized operator has provisioned the intended Auth account and independently verified its UUID, use a privileged database owner session on the explicitly confirmed environment. In a transaction, confirm the target account and insert an active membership with `insert into public.team_members (user_id, role, is_active) values ('<verified-auth-user-uuid>'::uuid, 'administrator', true);`. Verify the inserted row before committing and test access using the actual account afterward. Keep account identifiers and credentials out of Git. Hosted bootstrap requires separate authorization.
+
+**Future Storage policies.** Phase 3 controls media metadata only. Use private buckets for drafts and protected assets, and verify object read access against a visible project association or authorized staff before issuing short-lived signed URLs. Authorize upload, replacement, and deletion separately, scope them to BOUPROD's approved buckets and paths, and validate files server-side. Test draft-only, shared, archived, and unlinked media along with objects already issued a signed URL, which may remain usable until expiry. Buckets and object policies belong to the media management phase.
 
 ## Responsibilities
 
@@ -26,10 +55,10 @@ Pavel owns backend architecture, Supabase, authentication and authorization, med
 ## Open decisions
 
 - Matia will choose the public frontend stack. The admin framework and its deployment arrangement are also open.
-- Define the public API or query interface, response shapes, localization and fallback behavior, routing identifiers, and media URL conventions.
-- Define the schema, sign-in and team provisioning flows, role permissions, and database and Storage policies. Administrator and editor are proposed roles.
+- Refine the public read contract with Matia, including locale selection, routing, and media delivery URLs.
+- Design sign-in and the team provisioning interface. Add and test Storage policies during media management.
 - Decide how to enforce inquiry validation and abuse controls, deliver email, and handle retention and notification failures.
 - Decide video hosting, image and video optimization, and delivery strategy.
 - Confirm the Vercel production branch, preview behavior, and environment configuration before launch work.
 
-See the [conceptual content model](CONTENT_MODEL.md) and [frontend handoff](FRONTEND_HANDOFF.md).
+See the [content model](CONTENT_MODEL.md) and [frontend handoff](FRONTEND_HANDOFF.md).

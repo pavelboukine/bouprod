@@ -1,17 +1,24 @@
 # Frontend handoff for Matia
 
-This is the initial handoff and will be updated as implementation progresses. **Data contracts are pending implementation.**
+Matia owns the public frontend framework, navigation, layouts, visual design, typography, responsive behavior, and motion. Pavel owns Supabase, authentication and permissions, media workflows, administration, inquiries, content population, and integration support.
 
-## Responsibilities
+## Core public read contract
 
-Matia owns the public frontend framework, navigation and layouts, visual design and typography, responsive behavior, motion and transitions, and Three.js or WebGL where appropriate. Pavel owns the backend, Supabase, authentication and permissions, media workflows, administration, inquiries, content population, documentation, and deployment and integration support.
+Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publishable key in the `apikey` header. The following read queries use public permissions. Keep privileged keys out of the public frontend.
 
-## Integration boundaries
+- Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. Sort by `display_order`, then slug for a stable tie-breaker. Draft and archived projects are hidden. Published editions also require a published `event_series`.
+- Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
+- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association. Storage URLs and downloads are pending media management.
+- Snowy Après can use its own layout with the same series and editions data. Localized routes, media delivery URLs, homepage configuration, Music, and the inquiry submission contract remain open.
 
-- The public frontend consumes a documented contract for published English and French content. Agree on identifiers, language selection and fallback, query and response shapes, and media URLs before depending on them.
-- Home uses curated flagship projects. Portfolio uses the broader archive and ordering. The custom Snowy Après experience draws on shared series and edition data.
-- Public media may include covers, ordered galleries, credits, and video embeds. Music primarily embeds Boukine's YouTube sets. Agree on media delivery and presentation requirements together.
-- The public form supplies page-specific inquiry defaults and lets the visitor select a different type. Backend validation, storage, and email delivery belong to the inquiry system. Submission and feedback contracts are pending.
-- Keep privileged credentials, drafts, private media, and inquiry records outside public access.
+### Example API paths
 
-See [project scope](PROJECT_SCOPE.md) for creative direction and [content model](CONTENT_MODEL.md) for the conceptual relationships. Update this handoff with schema-backed examples, integration instructions, and verified access behavior as those become available.
+In the first example, remove the featured filter for the full portfolio. Replace example slugs with actual published content. Apply pagination to archive lists.
+
+```text
+GET /rest/v1/projects?select=slug,title_en,title_fr,event_date,category:categories(slug,name_en,name_fr)&is_featured=eq.true&order=display_order.asc,slug.asc&limit=12
+GET /rest/v1/projects?slug=eq.example-project&select=slug,title_en,title_fr,description_en,description_fr,project_media(placement,display_order,media_assets(media_type,provider,external_id,alt_text_en,alt_text_fr,credits))&project_media.order=display_order.asc,media_asset_id.asc
+GET /rest/v1/event_series?slug=eq.snowy-apres&select=slug,title_en,title_fr,description_en,description_fr,projects(slug,title_en,title_fr,event_date)&projects.order=display_order.asc,slug.asc
+```
+
+An absent or hidden project returns an empty result with this list-based query. Use [content model](CONTENT_MODEL.md) for field and relationship details and [project scope](PROJECT_SCOPE.md) for creative direction.

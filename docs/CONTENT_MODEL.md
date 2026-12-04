@@ -1,19 +1,26 @@
-# Conceptual content model
+# Content model
 
-Project is the primary content entity. The relationships below describe expected editorial needs. Schema, fields, and cardinalities will be decided during backend design.
+Project is the primary content entity. The [core migration](../supabase/migrations/20261204061600_core_content_and_access.sql) defines six tables.
 
-| Entity | Purpose and relationships |
+| Table | Fields and relationships |
 | --- | --- |
-| Project | Portfolio entry for a festival, nightlife event, wedding, corporate event, production collaboration, original BOUPROD experience, or future event type. Holds localized copy, publication status, cover media, and optional event statistics. Supports featuring and configurable order. |
-| Category | Classifies the type of event. Track BOUPROD's involvement separately, such as production partner or original producer. |
-| Event series | Groups recurring editions. An edition can be represented by a Project linked to the series. Snowy Après shares this infrastructure and has a custom public presentation. Support series history, edition lineups, sponsors, and upcoming edition information where applicable. |
-| Media asset | Reusable image, video, logo, or external video reference. Support credits and localized descriptions where relevant. |
-| Project media relationship | Associates reusable media with projects for covers and ordered photo or video galleries. |
-| Service or capability | Describes BOUPROD offerings in English and French. |
-| Partner or sponsor | Represents organizations and logos for use across projects and series. Support client logos and relevant partner or sponsor placement. |
-| Testimonial | Stores publishable feedback, including wedding testimonials, with attribution and an optional relevant project association. |
-| DJ set | Represents a recorded Boukine set for Music, primarily through YouTube embeds. |
-| Inquiry | Stores a private submission and the visitor-selected type. Page context can supply a default. |
-| Administrative user | Represents authorized team access tied to authentication and permissions. |
+| `team_members` | One row per `auth.users.id`, with an `administrator` or `editor` role and an active flag. Deleting the Auth user cascades to the membership. Signup creates no membership. |
+| `categories` | Editable event classification with a unique slug, English and French names, and display order. A project has one primary category when published. |
+| `event_series` | Recurring event brand with a unique slug, bilingual title and description, status, and display order. An edition is a project linked to the series. Snowy Après shares this structure. |
+| `projects` | Shared slug, bilingual titles and descriptions, optional bilingual BOUPROD involvement, one category, optional series, event date and optional end date, venue, location, attendance, featured flag, display order, status, and publication timestamp. |
+| `media_assets` | A reusable image, hosted video, or external YouTube video. Hosted records use bucket and object path, with optional original filename, MIME type and size. YouTube records use the provider and video ID. Dimensions, duration for videos, bilingual alt text, and credits are optional. Each hosted object or YouTube ID identifies one record. |
+| `project_media` | Links projects and media with a cover or gallery placement and display order. A project has at most one cover and can use the same asset in both placements. An asset can appear on multiple projects. |
 
-Published public content should support English and French copy and relevant credits, verified achievements, configurable ordering, and reusable visuals. Draft and published states govern public visibility. The storage representation for translations, event statistics, achievements, and lineups remains open.
+Primary records have creation and update timestamps. Slugs use lowercase letters and digits separated by hyphens and are shared across languages. Preserve published slugs to avoid broken links until routing and redirects are agreed. Project involvement uses bilingual free text independent of the category. Dates, category, slug, media, and copy can be filled in over time on a draft. An end date requires an event date and cannot precede it. Attendance must be non-negative.
+
+## Publication
+
+Projects and series start as drafts and may be published or archived. Publishing requires non-blank English and French titles and descriptions. Projects also require a slug and category. The database sets `published_at` on each transition to published and keeps it when a project leaves publication. A published edition appears publicly while its series is published. Archiving a series hides its editions and their media links from public access without changing the editions' own status.
+
+## Deletion and media
+
+Deleting a project removes its link rows and preserves reusable assets. Removing a referenced asset, category, or series is restricted. Reassign or remove its references first. Public media metadata becomes visible when at least one visible project references it. A private project that reuses the same asset stays private. Metadata eligibility does not authorize downloads. See [architecture](ARCHITECTURE.md#content-authorization) for future Storage rules.
+
+## Deferred
+
+Partners, sponsors, testimonials, services, DJ sets, inquiries, homepage configuration, media uploads, video handling, and administration interfaces will be addressed in later phases. Category seed records, localized routes, and the final video strategy remain open.

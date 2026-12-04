@@ -44,11 +44,13 @@ The shadow database uses port `55320` when needed. The optional SMTP/POP3 host p
 
 When an application needs Supabase access, use the names in [.env.example](.env.example) in an ignored local environment file or the target deployment's environment settings. Pair the URL with the publishable key from the same environment. The static placeholder page does not consume these variables.
 
+For schema changes and policy tests, see [local migrations and tests](docs/ARCHITECTURE.md#local-migrations-and-tests).
+
 ## Project documentation
 
 - [Project scope](docs/PROJECT_SCOPE.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Conceptual content model](docs/CONTENT_MODEL.md)
+- [Content model](docs/CONTENT_MODEL.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Frontend handoff](docs/FRONTEND_HANDOFF.md)
 - [Engineering instructions](AGENTS.md)
