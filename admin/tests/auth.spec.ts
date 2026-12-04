@@ -374,7 +374,9 @@ test('Project editor creates and reopens an incomplete draft with bilingual cont
     await page.getByRole('link', { name: 'Projects', exact: true }).click()
     await page.getByRole('link', { name: 'New project' }).click()
     await page.getByLabel('English title', { exact: true }).fill(title)
-    await expect(page.locator('#slug')).toHaveValue(`ete-${key}`)
+    await expect(page.getByRole('textbox', { name: 'Page URL' })).toBeHidden()
+    await page.getByText('Advanced settings', { exact: true }).click()
+    await expect(page.locator('#slug')).toHaveAttribute('placeholder', `ete-${key}`)
     await page.locator('#slug').fill(manual)
     await page.getByLabel('English title', { exact: true }).fill(`${title} revised`)
     await expect(page.locator('#slug')).toHaveValue(manual)
@@ -438,7 +440,9 @@ test('Project editor validates data, handles duplicate slugs and retries failed 
     await login(page, users.administrator.email)
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     await page.goto('/projects/new')
+    await page.getByText('Advanced settings', { exact: true }).click()
     await page.locator('#slug').fill(key)
+    await page.getByRole('checkbox', { name: 'Multi-day event' }).check()
     await page.locator('#event_date').fill('2026-05-25')
     await page.locator('#end_date').fill('2026-05-24')
     await page.locator('#attendance').fill('-2')
@@ -448,7 +452,7 @@ test('Project editor validates data, handles duplicate slugs and retries failed 
     await page.locator('#end_date').fill('2026-05-26')
     await page.locator('#attendance').fill('0')
     await page.getByRole('button', { name: 'Create draft' }).click()
-    await expect(page.getByText('This slug is already in use. Choose another slug.')).toBeVisible()
+    await expect(page.getByText('This page URL is already in use. Choose another.')).toBeVisible()
     await page.locator('#slug').fill(retrySlug)
     await page.locator('#title_en').fill('Recovery test')
     const path = /\/rest\/v1\/projects\?/
@@ -500,6 +504,8 @@ test('Project editor preserves published URLs and status and detects a concurren
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     await page.goto(`/projects/${id}`)
     await expect(page.getByText('Saved changes affect publicly accessible content.')).toBeVisible()
+    await page.getByText('Advanced settings', { exact: true }).click()
+    await expect(page.locator('#slug')).toBeVisible()
     await expect(page.locator('#slug')).toHaveAttribute('readonly', '')
     await page.locator('#title_en').fill('Changed public title')
     await page.getByRole('button', { name: 'Save changes' }).click()
@@ -530,5 +536,106 @@ test('Project editor rejects signed-out, non-member and inactive accounts', asyn
     await expect(page.getByRole('button', { name: 'Create draft' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL(/\/sign-in$/)
+  }
+})
+
+test('Event dates and automatic page URLs save using the project editor defaults', async ({ page }) => {
+  const key = `ux-dates-${suffix}`
+  const fixture = randomUUID()
+  const legacy = randomUUID()
+  sql(`insert into projects (id, slug, title_en, event_date, end_date) values
+    ('${fixture}', '${key}', 'Existing URL', '2026-06-29', '2026-07-02'),
+    ('${legacy}', null, 'Été ${key}', null, null);`)
+  try {
+    await page.goto('/')
+    await login(page, users.editor.email)
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    await page.goto('/projects/new')
+    const date = page.locator('#event_date')
+    const end = page.locator('#end_date')
+    const multi = page.getByRole('checkbox', { name: 'Multi-day event' })
+    const save = page.getByRole('button', { name: 'Save changes' })
+    const readDates = () => sql(`select coalesce(event_date::text, '-'), coalesce(end_date::text, '-') from projects where slug='${key}-2';`)
+    await expect(end).toHaveCount(0)
+    await expect(page.getByLabel('Event date', { exact: true })).toBeVisible()
+    await page.locator('#title_en').fill(key)
+    await date.fill('2026-06-20')
+    await expect(page.getByText('Needed: Valid saved slug')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('status')).toHaveText('Draft created.')
+    expect(readDates()).toBe('2026-06-20|2026-06-20')
+    await expect(page.getByText('Complete: Valid saved slug')).toHaveCount(1)
+    await page.getByText('Advanced settings', { exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Page URL' })).toHaveValue(key + '-2')
+    await date.fill('2026-06-22')
+    await save.click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    expect(readDates()).toBe('2026-06-22|2026-06-22')
+    await date.fill('')
+    await save.click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    expect(readDates()).toBe('-|-')
+
+    await page.goto(`/projects/${fixture}`)
+    await expect(multi).toBeChecked()
+    await expect(end).toHaveValue('2026-07-02')
+    await multi.uncheck()
+    await expect(end).toHaveCount(0)
+    await multi.check()
+    await expect(end).toHaveValue('2026-06-29')
+    await end.fill('2026-07-01')
+    await date.fill('2026-06-30')
+    await expect(end).toHaveValue('2026-07-01')
+    await save.click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await page.reload()
+    await expect(multi).toBeChecked()
+    await expect(end).toHaveValue('2026-07-01')
+    await multi.uncheck()
+    await save.click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    expect(sql(`select event_date,end_date from projects where id='${fixture}';`)).toBe('2026-06-30|2026-06-30')
+
+    await page.goto(`/projects/${legacy}`)
+    await save.click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    expect(sql(`select slug from projects where id='${legacy}';`)).toBe('ete-' + key)
+  } finally {
+    sql(`delete from projects where id in ('${fixture}','${legacy}') or slug='${key}-2';`)
+  }
+})
+
+test('Project grid reserves responsive columns for one or multiple cards', async ({ page }) => {
+  const key = `ux-grid-${suffix}`
+  sql(`insert into projects (slug, title_en) values ('${key}-one', '${key} first card'), ('${key}-two', '${key} second card');`)
+  try {
+    await page.goto('/')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Projects', exact: true }).click()
+    const search = page.getByRole('searchbox', { name: 'Search projects' })
+    await search.fill(key + ' first card')
+    await page.getByRole('button', { name: 'Grid view' }).click()
+    const grid = page.getByRole('list', { name: 'Project cards' })
+    const cards = grid.locator(':scope > li')
+    await expect(cards).toHaveCount(1)
+    for (const [width, columns] of [[390, 1], [950, 2], [1280, 3], [1540, 4]]) {
+      await page.setViewportSize({ width, height: 900 })
+      const measurements = await grid.evaluate(element => ({
+        columns: getComputedStyle(element).gridTemplateColumns.split(' ').length,
+        width: element.getBoundingClientRect().width,
+        card: element.firstElementChild!.getBoundingClientRect().width,
+      }))
+      expect(measurements.columns).toBe(columns)
+      expect(Math.abs(measurements.card - measurements.width / columns)).toBeLessThan(14)
+    }
+    await search.fill(key)
+    await expect(cards).toHaveCount(2)
+    const sizes = await grid.locator('.project-cover').evaluateAll(covers =>
+      covers.map(cover => ({ width: cover.clientWidth, height: cover.clientHeight })),
+    )
+    expect(sizes[0]).toEqual(sizes[1])
+    expect(sizes[0].width / sizes[0].height).toBeCloseTo(16 / 9, 1)
+  } finally {
+    sql(`delete from projects where slug in ('${key}-one','${key}-two');`)
   }
 })

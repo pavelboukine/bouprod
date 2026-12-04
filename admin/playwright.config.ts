@@ -13,6 +13,6 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url: 'http://127.0.0.1:5174',
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.BOUPROD_REUSE_ADMIN_SERVER === '1',
   },
 })

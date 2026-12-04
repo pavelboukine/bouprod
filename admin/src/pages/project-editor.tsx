@@ -95,7 +95,8 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
   const [form, setForm] = useState(() => toFields(project))
   const [original, setOriginal] = useState(() => toFields(project))
   const [language, setLanguage] = useState<'en' | 'fr'>('en')
-  const [manualSlug, setManualSlug] = useState(false)
+  const [multiDay, setMultiDay] = useState(Boolean(project?.event_date && project.end_date && project.end_date !== project.event_date))
+  const advanced = useRef<HTMLDetailsElement>(null)
   const [issues, setIssues] = useState<Issues>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(location.state?.draftCreated === true ? 'Draft created.' : '')
@@ -119,11 +120,12 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
   })
 
   function change(field: Field, value: string) {
-    if (field === 'slug') setManualSlug(true)
     setForm(current => ({
       ...current,
       [field]: value,
-      ...(field === 'title_en' && !record && !manualSlug ? { slug: suggestSlug(value) } : {}),
+      ...(field === 'event_date' && (!multiDay || !value || !current.end_date)
+        ? { end_date: value }
+        : {}),
     }))
     setIssues(current => ({ ...current, [field]: undefined, ...(field === 'event_date' ? { end_date: undefined } : {}) }))
     setNotice('')
@@ -132,8 +134,9 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
 
   const status = record?.status ?? 'draft'
   const slugLocked = status !== 'draft' || Boolean(record?.published_at)
+  const generatedSlug = slugLocked || form.slug.trim() ? '' : suggestSlug(form.title_en)
   const requirements = [
-    { label: 'Valid shared slug', met: slugPattern.test(form.slug.trim()) },
+    { label: 'Valid saved slug', met: slugPattern.test(record?.slug ?? '') },
     { label: 'Primary category', met: Boolean(form.category_id) },
     { label: 'English title and description', met: Boolean(form.title_en.trim() && form.description_en.trim()) },
     { label: 'French title and description', met: Boolean(form.title_fr.trim() && form.description_fr.trim()) },
@@ -144,7 +147,9 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
     if (pending.current) return
     const nextIssues: Issues = {}
     if (form.slug.trim() && !slugPattern.test(form.slug.trim())) nextIssues.slug = 'Use lowercase letters, numbers, and single hyphens.'
-    if (form.end_date && (!form.event_date || form.end_date < form.event_date)) nextIssues.end_date = 'Enter a start date and an end date on or after it.'
+    if (multiDay && ((form.event_date && !form.end_date) || (form.end_date && (!form.event_date || form.end_date < form.event_date)))) {
+      nextIssues.end_date = 'Enter a start date and an end date on or after it.'
+    }
     if (form.attendance && (!/^\d+$/.test(form.attendance) || Number(form.attendance) > 2147483647)) nextIssues.attendance = 'Enter a whole number from 0 to 2,147,483,647.'
     if (status === 'published') {
       if (!form.slug.trim()) nextIssues.slug = 'A slug is required for published projects.'
@@ -164,23 +169,33 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
     if (Object.keys(nextIssues).length) {
       if (nextIssues.title_en || nextIssues.description_en) setLanguage('en')
       else if (nextIssues.title_fr || nextIssues.description_fr) setLanguage('fr')
+      if (nextIssues.slug && advanced.current) advanced.current.open = true
       setError('Review the highlighted fields and save again.')
       return
     }
-    const payload = projectChanges(form, original)
+    const payload = projectChanges({
+      ...form,
+      slug: generatedSlug || form.slug,
+      end_date: multiDay ? form.end_date : form.event_date,
+    }, original)
     if (record && !Object.keys(payload).length) return
     pending.current = true
     setSaving(true)
     setError('')
     try {
-      const result = await (record
-        ? client.from('projects').update(payload).eq('id', record.id).eq('updated_at', record.updated_at)
-        : client.from('projects').insert(payload))
-        .select().maybeSingle()
+      const write = (values: TablesUpdate<'projects'>) => (record
+        ? client.from('projects').update(values).eq('id', record.id).eq('updated_at', record.updated_at)
+        : client.from('projects').insert(values)).select().maybeSingle()
+      let result = await write(payload)
+      // Let the unique constraint arbitrate competing writes, then try the next suffix.
+      for (let suffix = 2; generatedSlug && result.error?.code === '23505' && suffix <= 32; suffix++) {
+        result = await write({ ...payload, slug: `${generatedSlug}-${suffix}` })
+      }
 
       if (result.error) {
         if (result.error.code === '23505') {
-          setIssues({ slug: 'This slug is already in use. Choose another slug.' })
+          if (advanced.current) advanced.current.open = true
+          setIssues({ slug: generatedSlug ? 'Enter a custom page URL to continue.' : 'This page URL is already in use. Choose another.' })
           setError('The project could not be saved.')
         } else if (result.error.code === '42501') setError('You no longer have permission to save this project.')
         else if (result.error.code === '23503') setError('A selected category or event series is unavailable. Choose another option.')
@@ -236,7 +251,7 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
           <div><h1>{title}</h1><Badge variant="outline" className="project-status" aria-label={`Current status: ${status}`}>{status}</Badge></div>
           <div className="editor-actions">
             {dirty && <span className="muted">Unsaved changes</span>}
-            <Button type="submit" disabled={saving || Boolean(record && !dirty)}><Save />{saving ? 'Saving…' : record ? 'Save changes' : 'Create draft'}</Button>
+            <Button type="submit" disabled={saving || Boolean(record && !dirty && !generatedSlug)}><Save />{saving ? 'Saving…' : record ? 'Save changes' : 'Create draft'}</Button>
           </div>
         </div>
         {status === 'published' && <p className="editor-feedback">Saved changes affect publicly accessible content.</p>}
@@ -246,8 +261,6 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
           <Card><CardContent>
             <h2>Project details</h2>
             <div className="editor-fields">
-              <label className="field" htmlFor="slug">Shared slug<Input {...fieldProps('slug')} readOnly={slugLocked} placeholder="event-name" />
-                {slugLocked && <span className="muted">The existing URL is preserved.</span>}{issue('slug')}</label>
               <label className="field" htmlFor="category_id"><span id="editor-category-label">Primary category</span><select {...fieldProps('category_id')} aria-labelledby="editor-category-label">
                 <option value="">No category</option>
                 {relationships.categories.map(item => <option key={item.id} value={item.id}>{item.name_en}</option>)}
@@ -257,8 +270,20 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
                 {relationships.series.map(item => <option key={item.id} value={item.id}>{item.title_en?.trim() || item.title_fr?.trim() || item.slug}</option>)}
               </select></label>
               <label className="field" htmlFor="attendance">Attendance<Input {...fieldProps('attendance')} type="number" min="0" max="2147483647" step="1" />{issue('attendance')}</label>
-              <label className="field" htmlFor="event_date">Event start date<Input {...fieldProps('event_date')} type="date" /></label>
-              <label className="field" htmlFor="end_date">Event end date<Input {...fieldProps('end_date')} type="date" min={form.event_date || undefined} />{issue('end_date')}</label>
+              <div className="editor-date-fields">
+                <label className="field" htmlFor="event_date">{multiDay ? 'Start date' : 'Event date'}
+                  <Input {...fieldProps('event_date')} type="date" />{issue('event_date')}
+                </label>
+                {multiDay && <label className="field" htmlFor="end_date">End date
+                  <Input {...fieldProps('end_date')} type="date" min={form.event_date || undefined} />{issue('end_date')}
+                </label>}
+                <label className="editor-date-toggle">
+                  <input type="checkbox" checked={multiDay} onChange={event => {
+                    setMultiDay(event.target.checked)
+                    change('end_date', form.event_date)
+                  }} /> Multi-day event
+                </label>
+              </div>
               <label className="field" htmlFor="venue">Venue<Input {...fieldProps('venue')} /></label>
               <label className="field" htmlFor="location">Location<Input {...fieldProps('location')} /></label>
             </div>
@@ -275,6 +300,16 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
               <label className="field" htmlFor={descriptionField}>{languageName} description<textarea {...fieldProps(descriptionField)} aria-label={`${languageName} description`} lang={language} rows={5} />{issue(descriptionField)}</label>
               <label className="field" htmlFor={involvementField}>BOUPROD involvement ({languageName})<textarea {...fieldProps(involvementField)} aria-label={`BOUPROD involvement (${languageName})`} lang={language} rows={2} /></label>
             </div>
+          </CardContent></Card>
+          <Card><CardContent>
+            <details ref={advanced} className="editor-advanced">
+              <summary>Advanced settings</summary>
+              <label className="field" htmlFor="slug"><span id="page-url-label">Page URL</span>
+                <Input {...fieldProps('slug')} aria-labelledby="page-url-label" readOnly={slugLocked} placeholder={generatedSlug || 'event-name'} />
+                <span className="muted">{slugLocked ? 'The existing URL is preserved.' : 'This is the last part of the public page address. Leave it blank to generate it from the English title.'}</span>
+                {issue('slug')}
+              </label>
+            </details>
           </CardContent></Card>
           <Card><CardContent><h2>Media</h2><p className="muted">Cover images and galleries are planned.</p></CardContent></Card>
           <Card><CardContent><h2>Publishing readiness</h2>

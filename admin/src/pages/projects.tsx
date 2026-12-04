@@ -188,7 +188,7 @@ export default function Projects({ client }: { client: AdminClient }) {
         </select></label>
         <Button variant="ghost" onClick={reset} disabled={!text && !filtered && filters.sort === initialFilters.sort}>Reset filters</Button>
       </section>
-      <section aria-label="Projects results" aria-busy={loading}>
+      <section className="project-results" aria-label="Projects results" aria-busy={loading}>
         <div className="project-results-header">
           <p className="muted" role="status">
             {loading ? 'Loading projects…' : !queryFailed && data ? data.count ? `${start + 1}–${start + data.rows.length} of ${data.count} projects` : '0 projects' : ''}

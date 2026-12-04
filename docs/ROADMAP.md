@@ -10,6 +10,7 @@
 | 5 · Project and media management | In progress. Project, series, edition, and media workflows remain planned. |
 | 5.1 · Project management foundation | Complete. Added the protected Projects list and grid with portfolio counts, filters, sorting, and server pagination. |
 | 5.2 · Project creation and editing | Complete. Added draft creation and a bilingual editor with explicit saves, unsaved-change warnings, and publication readiness. Verified local browser and database tests. |
+| 5.2.1 · Administration UX refinements | Complete. Simplified event dates and page URLs, and fixed grid widths for small and large result sets. Verified responsive layouts in Chrome. |
 | 6 · Additional content and inquiry management | Add supporting content workflows and implement inquiry submission, storage, email notification, and dashboard review. |
 | 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |
 | 8 · Frontend handoff and collaboration | Deliver verified examples and integration guidance to Matia. Resolve contract gaps with the public frontend. |

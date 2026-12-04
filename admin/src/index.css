@@ -249,14 +249,20 @@ body { margin: 0; min-width: 320px; }
 .project-table thead { background: var(--muted); color: var(--muted-foreground); }
 .project-table tbody th { min-width: 10rem; font-weight: 600; overflow-wrap: anywhere; }
 .project-table time { white-space: nowrap; }
-.project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.85rem; }
+.project-results { container-type: inline-size; }
+.project-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 0.85rem; }
+@container (min-width: 32rem) { .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 49rem) { .project-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 66rem) { .project-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .project-tile { height: 100%; padding-top: 0; overflow: hidden; }
-.project-cover { aspect-ratio: 16 / 7; display: grid; place-items: center; background: #222227; color: var(--muted-foreground); }
+.project-cover { aspect-ratio: 16 / 9; display: grid; place-items: center; background: #222227; color: var(--muted-foreground); }
 .project-tile-content { display: grid; gap: 0.65rem; overflow-wrap: anywhere; }
-.project-tile-content h2 { font-weight: 650; }
+.project-tile-content h2 { font-weight: 650; min-height: 2.75em; line-height: 1.375; }
+.project-tile-content h2 a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .project-tile-content dl { display: grid; gap: 0.32rem; font-size: 0.8rem; }
 .project-tile-content dl div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.35rem; }
 .project-tile-content dt { color: var(--muted-foreground); }
+.project-tile-content dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-empty { border-top: 0; }
 @media (max-width: 480px) {
   .project-controls .project-search { flex-basis: 100%; }
@@ -286,3 +292,10 @@ body { margin: 0; min-width: 320px; }
 .editor-dialog p { margin-block: 0.5rem 1rem; }
 .editor-dialog .editor-actions { justify-content: flex-end; }
 @media (max-width: 600px) { .editor-fields { grid-template-columns: minmax(0, 1fr); } }
+
+.editor-date-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem 1rem; }
+.editor-date-toggle { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.editor-date-toggle input { min-height: auto; inline-size: 1rem; block-size: 1rem; accent-color: var(--foreground); }
+.editor-advanced summary { cursor: pointer; font-weight: 650; }
+.editor-advanced .field { margin-top: 0.75rem; }
+@media (max-width: 600px) { .editor-date-fields { grid-template-columns: minmax(0, 1fr); } }

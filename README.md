@@ -65,7 +65,7 @@ npm --prefix admin run dev
 
 Open the [local admin app](http://127.0.0.1:5174/) once Vite reports that it is ready. The ignored environment file and local administrator account are reused after a reboot.
 
-From `admin/`, run `npm run typecheck`, `npm run lint`, and `npm run build`. `npm test` runs the integration suite with desktop Chrome installed and the local Supabase stack running. The suite starts Vite on port 5174 and uses temporary local accounts and content that it removes after testing. Stop any manually started Vite process before running it. Run the suites sequentially so their fixtures stay separate. Run [database tests and lint](docs/ARCHITECTURE.md#local-migrations-and-tests) from the repository root.
+From `admin/`, run `npm run typecheck`, `npm run lint`, and `npm run build`. `npm test` runs the integration suite with desktop Chrome installed and the local Supabase stack running. The suite starts Vite on port 5174 and uses temporary local accounts and content that it removes after testing. Stop any manually started Vite process before running it, or run `BOUPROD_REUSE_ADMIN_SERVER=1 npm test` to reuse the BOUPROD Vite server on port 5174. Run the suites sequentially so their fixtures stay separate. Run [database tests and lint](docs/ARCHITECTURE.md#local-migrations-and-tests) from the repository root.
 
 Regenerate the checked-in types after applying schema changes locally. Run this from the repository root.
 
@@ -77,7 +77,7 @@ supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1
 
 The admin [Projects page](http://127.0.0.1:5174/projects) is available to active administrators and editors. Portfolio totals cover all projects visible to the signed-in user. The list searches English and French titles and venue names and filters by publication status, category, series, and featured status. List and grid share the same 12-record server pages. Date sorts put undated projects last, and title sort uses English then French fields. The grid uses neutral placeholders until media management is available.
 
-Select **New project** and then **Create draft** to save a draft, even when its fields are incomplete. Open a project from the list, grid, or overview to edit it. Switch between English and French in **Bilingual content** and use **Save changes** to save both languages together. The English title suggests a slug during creation. Drafts can adjust their slug until publication. Saving a published project updates its public content and preserves its URL. If someone else saved the project first, the editor keeps your inputs and asks you to reopen the project before trying again.
+Select **New project** and then **Create draft** to save a draft, even when its fields are incomplete. Open a project from the list, grid, or overview to edit it. Switch between English and French in **Bilingual content** and use **Save changes** to save both languages together. The editor defaults to a single event date. Enable **Multi-day event** to set a separate end date. On save, a draft with no page URL uses its English title, with a numeric suffix if needed. Use **Advanced settings → Page URL** for a custom draft address. Saving a published project updates its public content and preserves its URL. If someone else saved the project first, the editor keeps your inputs and asks you to reopen the project before trying again.
 
 The editor shows publication readiness. Publishing, archiving, featuring, and deletion are planned for Phase 5.7. Media uploads and gallery controls are deferred.
 

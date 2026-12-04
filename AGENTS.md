@@ -7,6 +7,13 @@
 - Keep privileged credentials server-side and local environment files out of Git. Validate untrusted inputs. Enforce access through database and Storage policies. Restrict public access to published, public content.
 - Record architectural decisions and label proposals in the relevant docs. Verify changes through normal entry points where available, run `git diff --check`, and report assumptions, blockers, and testing limits.
 
+## Administration UX
+
+- Preserve the established admin design. Keep routine workflows straightforward and ask only for relevant input.
+- Use sensible defaults for common operations. Keep technical details out of the main workflow and reveal uncommon options when needed.
+- Verify responsive layouts with one, several, and many records. Automated checks complement manual usability reviews.
+- Apply these principles across projects, media, event series, publishing, testimonials, partners, and inquiries.
+
 ## Git workflow
 
 - Codex handles routine Git operations on `development`. Preserve other developers' changes and resolve branch divergence without overwriting their work.

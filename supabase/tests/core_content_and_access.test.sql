@@ -46,12 +46,12 @@ insert into project_media (project_id, media_asset_id, placement) values
   ('40000000-0000-0000-0000-000000000004', '50000000-0000-0000-0000-000000000002', 'gallery');
 
 set local role anon;
-select is((select array_agg(slug order by slug) from projects),
+select is((select array_agg(slug order by slug) from projects where id::text like '40000000-0000-0000-0000-%'),
   array['test-independent-project', 'test-public-project'], 'anonymous sees published standalone projects and visible editions');
-select is((select array_agg(slug) from event_series), array['test-public-series'], 'only published series are public');
+select is((select array_agg(slug) from event_series where id::text like '30000000-0000-0000-0000-%'), array['test-public-series'], 'only published series are public');
 select is((select name_fr from categories where slug = 'test-category'), 'Événement test', 'anonymous can read French category names');
-select is((select count(*) from project_media), 1::bigint, 'relationships are visible only for visible projects');
-select is((select object_path from media_assets), 'public/cover.jpg', 'shared media is public through the published link only');
+select is((select count(*) from project_media where project_id::text like '40000000-0000-0000-0000-%'), 1::bigint, 'relationships are visible only for visible projects');
+select is((select object_path from media_assets where id::text like '50000000-0000-0000-0000-%'), 'public/cover.jpg', 'shared media is public through the published link only');
 select throws_ok('select * from team_members', '42501', null, 'anonymous cannot read memberships');
 select throws_ok('insert into projects default values', '42501', null, 'anonymous cannot insert');
 select throws_ok('update projects set is_featured = true', '42501', null, 'anonymous cannot update');
@@ -61,12 +61,12 @@ select throws_ok('select private.current_team_role()', '42501', null, 'anonymous
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000003","role":"authenticated","user_metadata":{"role":"administrator"}}';
-select is((select count(*) from projects), 2::bigint, 'non-member sees only public projects despite untrusted role metadata');
+select is((select count(*) from projects where id::text like '40000000-0000-0000-0000-%'), 2::bigint, 'non-member sees only public projects despite untrusted role metadata');
 select is((select count(*) from team_members), 0::bigint, 'non-member cannot list members');
 select throws_ok('insert into projects default values', '42501', null, 'non-member cannot create project');
-with changed as (update projects set is_featured = true returning 1)
+with changed as (update projects set is_featured = true where id = '40000000-0000-0000-0000-000000000001' returning 1)
 select is((select count(*) from changed), 0::bigint, 'non-member cannot update projects');
-with removed as (delete from projects returning 1)
+with removed as (delete from projects where id = '40000000-0000-0000-0000-000000000001' returning 1)
 select is((select count(*) from removed), 0::bigint, 'non-member cannot delete projects');
 select throws_ok($stmt$insert into team_members values ('10000000-0000-0000-0000-000000000003', 'administrator')$stmt$,
   '42501', null, 'non-member cannot enroll themselves');
@@ -75,14 +75,14 @@ select ok(not has_function_privilege('authenticated', (select oid from pg_proc w
 select ok(not has_function_privilege('authenticated', (select oid from pg_proc where pronamespace = (select oid from pg_namespace where nspname = 'private') and proname = 'set_project_published_at'), 'execute'), 'publication trigger execution is restricted');
 
 set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000004","role":"authenticated"}';
-select is((select count(*) from projects), 2::bigint, 'inactive administrator sees only public projects');
+select is((select count(*) from projects where id::text like '40000000-0000-0000-0000-%'), 2::bigint, 'inactive administrator sees only public projects');
 select is((select count(*) from team_members), 0::bigint, 'inactive administrator cannot see members');
 select throws_ok('insert into projects default values', '42501', null, 'inactive administrator cannot write content');
 
 set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select is((select count(*) from projects), 5::bigint, 'editor can read projects in all states');
-select is((select count(*) from event_series), 3::bigint, 'editor can read unpublished series');
-select is((select count(*) from media_assets), 3::bigint, 'editor can see draft and unattached media');
+select is((select count(*) from projects where id::text like '40000000-0000-0000-0000-%'), 5::bigint, 'editor can read projects in all states');
+select is((select count(*) from event_series where id::text like '30000000-0000-0000-0000-%'), 3::bigint, 'editor can read unpublished series');
+select is((select count(*) from media_assets where id::text like '50000000-0000-0000-0000-%'), 3::bigint, 'editor can see draft and unattached media');
 select lives_ok($stmt$insert into projects (id) values ('40000000-0000-0000-0000-000000000006')$stmt$, 'editor can insert an incomplete draft');
 select lives_ok($stmt$update projects set slug = 'test-editor-project', title_en = 'Show', title_fr = 'Spectacle',
   description_en = 'Summary', description_fr = 'Résumé', category_id = '20000000-0000-0000-0000-000000000001'
@@ -107,14 +107,14 @@ select ok((select status = 'archived' and published_at is not null from projects
   'archiving retains the last publication timestamp');
 with removed as (delete from projects where slug = 'test-editor-project' returning 1)
 select is((select count(*) from removed), 0::bigint, 'editor cannot permanently delete projects');
-with removed as (delete from categories returning 1)
+with removed as (delete from categories where slug = 'test-category' returning 1)
 select is((select count(*) from removed), 0::bigint, 'editor cannot delete categories');
-with removed as (delete from event_series returning 1)
+with removed as (delete from event_series where slug = 'test-public-series' returning 1)
 select is((select count(*) from removed), 0::bigint, 'editor cannot delete series');
-with removed as (delete from media_assets returning 1)
+with removed as (delete from media_assets where id = '50000000-0000-0000-0000-000000000003' returning 1)
 select is((select count(*) from removed), 0::bigint, 'editor cannot delete media');
 select is((select count(*) from team_members), 0::bigint, 'editor cannot list memberships');
-with changed as (update team_members set role = 'administrator' returning 1)
+with changed as (update team_members set role = 'administrator' where user_id = '10000000-0000-0000-0000-000000000002' returning 1)
 select is((select count(*) from changed), 0::bigint, 'editor cannot escalate privileges');
 select throws_ok($stmt$insert into team_members values ('10000000-0000-0000-0000-000000000003', 'editor')$stmt$,
   '42501', null, 'editor cannot manage membership');
@@ -150,7 +150,7 @@ with removed as (delete from project_media where media_asset_id = '50000000-0000
 select is((select count(*) from removed), 1::bigint, 'editor can remove a media association');
 
 set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated"}';
-select is((select count(*) from team_members), 3::bigint, 'administrator can list memberships without recursion');
+select is((select count(*) from team_members where user_id::text like '10000000-0000-0000-0000-%'), 3::bigint, 'administrator can list memberships without recursion');
 select lives_ok($stmt$insert into team_members values ('10000000-0000-0000-0000-000000000003','editor')$stmt$, 'administrator can add a member');
 with changed as (update team_members set is_active = false where user_id = '10000000-0000-0000-0000-000000000003' returning is_active)
 select is((select is_active from changed), false, 'administrator can deactivate a member');
@@ -164,16 +164,16 @@ with removed as (delete from projects where slug = 'test-draft-project' returnin
 select is((select count(*) from removed), 1::bigint, 'administrator can permanently delete a project');
 select is((select count(*) from project_media where project_id = '40000000-0000-0000-0000-000000000002'),
   0::bigint, 'deleting a project cascades to its links');
-select is((select count(*) from media_assets), 3::bigint, 'project deletion preserves reusable media');
-with removed as (delete from media_assets where provider = 'youtube' returning 1)
+select is((select count(*) from media_assets where id::text like '50000000-0000-0000-0000-%'), 3::bigint, 'project deletion preserves reusable media');
+with removed as (delete from media_assets where id = '50000000-0000-0000-0000-000000000003' returning 1)
 select is((select count(*) from removed), 1::bigint, 'administrator can delete unreferenced media');
 
 update event_series set status = 'archived' where slug = 'test-public-series';
 set local role anon;
-select is((select array_agg(slug) from projects), array['test-independent-project'],
+select is((select array_agg(slug) from projects where id::text like '40000000-0000-0000-0000-%'), array['test-independent-project'],
   'archiving a series hides its editions and editor-archived projects stay hidden');
-select is((select count(*) from project_media), 0::bigint, 'archiving a series hides edition media links');
-select is((select count(*) from media_assets), 0::bigint, 'media becomes private when its last visible project is hidden');
+select is((select count(*) from project_media where project_id::text like '40000000-0000-0000-0000-%'), 0::bigint, 'archiving a series hides edition media links');
+select is((select count(*) from media_assets where id::text like '50000000-0000-0000-0000-%'), 0::bigint, 'media becomes private when its last visible project is hidden');
 
 reset role;
 select * from finish();
