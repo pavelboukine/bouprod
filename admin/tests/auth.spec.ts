@@ -362,3 +362,173 @@ test('Projects reports a listing failure and retries without showing an empty po
   await expect(page.getByRole('region', { name: 'Projects results' })).toHaveAttribute('aria-busy', 'false')
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('Project editor creates and reopens an incomplete draft with bilingual content', async ({ page }) => {
+  const key = `editor-${suffix}`
+  const manual = `manual-${key}`
+  const title = `Été / ${key}`
+  const titleFr = `Édition ${suffix}`
+  try {
+    await page.goto('/')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Projects', exact: true }).click()
+    await page.getByRole('link', { name: 'New project' }).click()
+    await page.getByLabel('English title', { exact: true }).fill(title)
+    await expect(page.locator('#slug')).toHaveValue(`ete-${key}`)
+    await page.locator('#slug').fill(manual)
+    await page.getByLabel('English title', { exact: true }).fill(`${title} revised`)
+    await expect(page.locator('#slug')).toHaveValue(manual)
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/)
+    const projectId = new URL(page.url()).pathname.split('/').at(-1) ?? ''
+    await expect(page.getByRole('status')).toHaveText('Draft created.')
+    expect(sql(`select status from public.projects where id = '${projectId}';`)).toBe('draft')
+
+    sql(`begin;
+      insert into public.categories (slug,name_en,name_fr) values ('${key}','Editor category','Catégorie');
+      insert into public.event_series (slug,title_en) values ('${key}','Editor series');
+      commit;`)
+    await page.reload()
+    await page.getByLabel('Primary category').selectOption({ label: 'Editor category' })
+    await page.getByLabel('Event series', { exact: true }).selectOption({ label: 'Editor series' })
+    await page.getByLabel('English description', { exact: true }).fill('English copy')
+    await page.getByLabel("BOUPROD involvement (English)").fill('Sound')
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await page.getByLabel('French title', { exact: true }).fill(titleFr)
+    await page.getByLabel('French description', { exact: true }).fill('Texte français')
+    await page.getByLabel("BOUPROD involvement (French)").fill('Son')
+    await page.getByRole('button', { name: 'English', exact: true }).click()
+    await expect(page.getByLabel('English description', { exact: true })).toHaveValue('English copy')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+
+    await page.getByRole('link', { name: 'Overview', exact: true }).click()
+    await page.getByRole('link', { name: `${title} revised`, exact: true }).click()
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await expect(page.getByLabel('French title', { exact: true })).toHaveValue(titleFr)
+    await expect(page.getByLabel('French description', { exact: true })).toHaveValue('Texte français')
+    await expect(page.getByLabel('Primary category').locator('option:checked')).toHaveText('Editor category')
+    await expect(page.getByLabel('Event series', { exact: true }).locator('option:checked')).toHaveText('Editor series')
+    expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(1280)
+    await page.locator('main').getByRole('link', { name: 'Projects', exact: true }).click()
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill(title)
+    await page.getByRole('table').getByRole('link', { name: `${title} revised` }).click()
+    await expect(page).toHaveURL(new RegExp(projectId + '$'))
+    await page.locator('main').getByRole('link', { name: 'Projects', exact: true }).click()
+    await page.getByRole('searchbox', { name: 'Search projects' }).fill(title)
+    await page.getByRole('button', { name: 'Grid view' }).click()
+    await page.getByRole('list', { name: 'Project cards' }).getByRole('link', { name: `${title} revised` }).click()
+    await expect(page).toHaveURL(new RegExp(projectId + '$'))
+  } finally {
+    sql(`begin;
+      delete from public.projects where slug = '${manual}';
+      delete from public.categories where slug = '${key}';
+      delete from public.event_series where slug = '${key}';
+      commit;`)
+  }
+})
+
+test('Project editor validates data, handles duplicate slugs and retries failed saves on mobile', async ({ page }) => {
+  const key = `editor-conflict-${suffix}`
+  const retrySlug = `retry-${key}`
+  sql(`insert into public.projects (slug) values ('${key}');`)
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await login(page, users.administrator.email)
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    await page.goto('/projects/new')
+    await page.locator('#slug').fill(key)
+    await page.locator('#event_date').fill('2026-05-25')
+    await page.locator('#end_date').fill('2026-05-24')
+    await page.locator('#attendance').fill('-2')
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.locator('#end_date-error')).toBeVisible()
+    await expect(page.locator('#attendance-error')).toBeVisible()
+    await page.locator('#end_date').fill('2026-05-26')
+    await page.locator('#attendance').fill('0')
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByText('This slug is already in use. Choose another slug.')).toBeVisible()
+    await page.locator('#slug').fill(retrySlug)
+    await page.locator('#title_en').fill('Recovery test')
+    const path = /\/rest\/v1\/projects\?/
+    await page.route(path, route => route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { code: 'TEST', message: 'Temporary failure' } })
+      : route.continue())
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('alert')).toHaveText('The project could not be saved. Try again.')
+    await expect(page.locator('#title_en')).toHaveValue('Recovery test')
+    await page.unroute(path)
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('status')).toHaveText('Draft created.')
+    expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390)
+    expect(sql(`select attendance from public.projects where slug='${retrySlug}';`)).toBe('0')
+  } finally {
+    sql(`delete from public.projects where slug in ('${key}','${retrySlug}');`)
+  }
+})
+
+test('Project editor warns before discarding changes and handles missing projects', async ({ page }) => {
+  await page.goto('/')
+  await login(page, users.administrator.email)
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await page.goto('/projects/new')
+  await page.locator('#title_en').fill('Unsaved work')
+  await page.locator('main').getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Discard unsaved changes?')
+  await page.getByRole('button', { name: 'Stay here' }).click()
+  await expect(page.locator('#title_en')).toHaveValue('Unsaved work')
+  await page.locator('main').getByRole('link', { name: 'Projects', exact: true }).click()
+  await page.getByRole('button', { name: 'Discard and leave' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  await page.goto(`/projects/${randomUUID()}`)
+  await expect(page.getByRole('heading', { name: 'Project not found' })).toBeVisible()
+})
+
+test('Project editor preserves published URLs and status and detects a concurrent edit', async ({ page }) => {
+  const key = `published-editor-${suffix}`
+  const id = randomUUID()
+  sql(`begin;
+    insert into public.categories (slug,name_en,name_fr) values ('${key}','Published category','Catégorie');
+    insert into public.projects (id, slug, title_en, title_fr, description_en, description_fr, category_id, status,is_featured)
+      select '${id}', '${key}', 'Original title', 'Titre', 'Description', 'Description', id, 'published', true
+      from public.categories where slug = '${key}';
+    commit;`)
+  try {
+    await page.goto('/')
+    await login(page, users.administrator.email)
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    await page.goto(`/projects/${id}`)
+    await expect(page.getByText('Saved changes affect publicly accessible content.')).toBeVisible()
+    await expect(page.locator('#slug')).toHaveAttribute('readonly', '')
+    await page.locator('#title_en').fill('Changed public title')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    expect(sql(`select status, slug, is_featured from public.projects where id='${id}';`)).toBe(`published|${key}|t`)
+    sql(`update public.projects set venue='Concurrent venue' where id='${id}';`)
+    await page.locator('#title_en').fill('Keep this unsaved title')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('alert')).toContainText('The project changed')
+    await expect(page.locator('#title_en')).toHaveValue('Keep this unsaved title')
+    expect(sql(`select title_en, venue from public.projects where id='${id}';`)).toBe('Changed public title|Concurrent venue')
+  } finally {
+    sql(`begin;
+      delete from public.projects where id='${id}';
+      delete from public.categories where slug='${key}';
+      commit;`)
+  }
+})
+
+test('Project editor rejects signed-out, non-member and inactive accounts', async ({ page }) => {
+  await page.goto('/projects/new')
+  await expect(page).toHaveURL(/\/sign-in$/)
+  for (const account of [users.nonmember, users.inactive]) {
+    await login(page, account.email)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await page.goto('/projects/new')
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create draft' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL(/\/sign-in$/)
+  }
+})

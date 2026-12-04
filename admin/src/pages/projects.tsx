@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, FolderOpen, Image, LayoutGrid, List, Search } from 'lucide-react'
+import { Link } from 'react-router'
+import { ChevronLeft, ChevronRight, FolderOpen, Image, LayoutGrid, List, Plus, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -46,7 +47,7 @@ function ProjectResults({ rows, grid }: { rows: Project[]; grid: boolean }) {
             <Card className="project-tile">
               <div className="project-cover" aria-hidden="true"><Image size={24} /></div>
               <CardContent className="project-tile-content">
-                <h2>{projectTitle(project)}</h2>
+                <h2><Link className="project-title-link" to={`/projects/${project.id}`}>{projectTitle(project)}</Link></h2>
                 <div className="project-badges"><ProjectStatus project={project} />{project.is_featured && <Badge variant="secondary">Featured</Badge>}</div>
                 <dl>
                   <div><dt>Category</dt><dd>{category}</dd></div>
@@ -70,7 +71,7 @@ function ProjectResults({ rows, grid }: { rows: Project[]; grid: boolean }) {
         <tbody>
           {rows.map(project => (
             <tr key={project.id}>
-              <th scope="row">{projectTitle(project)}</th>
+              <th scope="row"><Link className="project-title-link" to={`/projects/${project.id}`}>{projectTitle(project)}</Link></th>
               {projectDetails(project).map((detail, index) => <td key={index}>{detail}</td>)}
               <td><ProjectStatus project={project} /></td>
               <td>{project.is_featured ? 'Yes' : 'No'}</td>
@@ -152,7 +153,9 @@ export default function Projects({ client }: { client: AdminClient }) {
 
   return (
     <>
-      <div className="page-intro"><h1>Projects</h1><p className="muted">Browse the BOUPROD portfolio and drafts.</p></div>
+      <div className="page-intro project-editor-heading"><div><h1>Projects</h1><p className="muted">Browse the BOUPROD portfolio and drafts.</p></div>
+        <Button asChild><Link to="/projects/new"><Plus /> New project</Link></Button>
+      </div>
       <section className="metric-grid" aria-label="Project totals" aria-busy={options === null}>
         {labels.map((label, index) => (
           <Card key={label} className="metric-card"><CardContent>

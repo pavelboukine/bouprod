@@ -92,7 +92,7 @@ export default function Overview({ client }: { client: AdminClient }) {
             <ul className="recent-list">
               {data.projects.map(project => (
                 <li key={project.id}>
-                  <span className="project-title">{project.title_en?.trim() || project.title_fr?.trim() || 'Untitled project'}</span>
+                  <Link className="project-title project-title-link" to={`/projects/${project.id}`}>{project.title_en?.trim() || project.title_fr?.trim() || 'Untitled project'}</Link>
                   <Badge variant="outline" className="project-status">{project.status}</Badge>
                   <time className="muted" dateTime={project.updated_at}>{dateFormat.format(new Date(project.updated_at))}</time>
                 </li>

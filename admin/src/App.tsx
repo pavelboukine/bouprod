@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router'
+import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes } from 'react-router'
 import { LoaderCircle } from 'lucide-react'
 import { AuthScreen, SignIn, SignOutButton } from '@/auth/sign-in'
 import { useAdminSession } from '@/auth/use-admin-session'
@@ -10,6 +10,7 @@ import type { AdminClient } from '@/lib/supabase'
 const AdminLayout = lazy(() => import('@/layouts/admin-layout'))
 const Overview = lazy(() => import('@/pages/overview'))
 const Projects = lazy(() => import('@/pages/projects'))
+const ProjectEditor = lazy(() => import('@/pages/project-editor'))
 
 function AccessLoading() {
   return <AuthScreen><p role="status" className="loading-status"><LoaderCircle className="animate-spin" /> Checking access…</p></AuthScreen>
@@ -64,6 +65,8 @@ function AdminRoutes({ client }: { client: AdminClient }) {
       <Route element={<AdminLayout client={client} email={session.user.email ?? 'Team member'} role={role} />}>
         <Route index element={<Overview client={client} />} />
         <Route path="projects" element={<Projects client={client} />} />
+        <Route path="projects/new" element={<ProjectEditor client={client} />} />
+        <Route path="projects/:id" element={<ProjectEditor client={client} />} />
         <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
         <Route path="inquiries" element={<ModuleStatus name="Inquiries" allowed={isAdmin} />} />
       </Route>
@@ -72,9 +75,14 @@ function AdminRoutes({ client }: { client: AdminClient }) {
   )
 }
 
+const router = supabase && createBrowserRouter([{
+  path: '*',
+  element: <Suspense fallback={<AccessLoading />}><AdminRoutes client={supabase} /></Suspense>,
+}])
+
 export default function App() {
-  if (!supabase) {
+  if (!router) {
     return <AuthScreen><p role="alert" className="form-error">Configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in admin/.env.local, then restart the dev server.</p></AuthScreen>
   }
-  return <BrowserRouter><Suspense fallback={<AccessLoading />}><AdminRoutes client={supabase} /></Suspense></BrowserRouter>
+  return <RouterProvider router={router} />
 }

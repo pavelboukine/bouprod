@@ -12,7 +12,7 @@ type Authorization =
 export function useAdminSession(client: AdminClient) {
   const [session, setSession] = useState<Session | null>()
   const [checked, setChecked] = useState<{
-    token: string
+    userId: string
     locationKey: string
     attempt: number
     result: Authorization
@@ -20,21 +20,23 @@ export function useAdminSession(client: AdminClient) {
   const [attempt, setAttempt] = useState(0)
   const locationKey = useLocation().key
   const token = session?.access_token
+  const userId = session?.user.id
 
   useEffect(() => {
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, next) => {
+      if (!next) setChecked(undefined)
       setSession(next)
     })
     return () => subscription.unsubscribe()
   }, [client])
 
   useEffect(() => {
-    if (!token) return
+    if (!token || !userId) return
     const lifecycle = new AbortController()
     let checking = false
 
     async function check() {
-      if (checking || !token) return
+      if (checking || !token || !userId) return
       checking = true
       const signal = AbortSignal.any([lifecycle.signal, AbortSignal.timeout(8000)])
       let result: Authorization
@@ -48,7 +50,7 @@ export function useAdminSession(client: AdminClient) {
       } finally {
         checking = false
       }
-      if (!lifecycle.signal.aborted) setChecked({ token, locationKey, attempt, result })
+      if (!lifecycle.signal.aborted) setChecked({ userId, locationKey, attempt, result })
     }
 
     function checkVisible() {
@@ -65,9 +67,10 @@ export function useAdminSession(client: AdminClient) {
       window.removeEventListener('focus', checkVisible)
       document.removeEventListener('visibilitychange', checkVisible)
     }
-  }, [client, token, locationKey, attempt])
+  }, [client, token, userId, locationKey, attempt])
 
-  const authorization = token && checked?.token === token &&
+  // Keep the same editor mounted during token renewal while its role is rechecked.
+  const authorization = userId && checked?.userId === userId &&
     checked.locationKey === locationKey && checked.attempt === attempt ? checked.result : null
 
   return { session, authorization, retry: () => setAttempt(value => value + 1) }

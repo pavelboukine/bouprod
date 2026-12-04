@@ -64,9 +64,13 @@ supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1
 
 ### Projects module
 
-The admin [Projects page](http://127.0.0.1:5174/projects) is available to active administrators and editors. Portfolio totals cover all projects visible to the signed-in user. The list searches English and French titles and venue names and filters by publication status, category, series, and featured status. List and grid share the same 12-record server pages. Date sorts put undated projects last, and title sort uses English then French fields. The grid uses neutral placeholders until media management is available. Project creation and editing are planned for Phase 5.2.
+The admin [Projects page](http://127.0.0.1:5174/projects) is available to active administrators and editors. Portfolio totals cover all projects visible to the signed-in user. The list searches English and French titles and venue names and filters by publication status, category, series, and featured status. List and grid share the same 12-record server pages. Date sorts put undated projects last, and title sort uses English then French fields. The grid uses neutral placeholders until media management is available.
 
-Run `npm test -- --grep Projects` from `admin/` for the Projects access, filtering, and presentation checks against local Supabase.
+Select **New project** and then **Create draft** to save a draft, even when its fields are incomplete. Open a project from the list, grid, or overview to edit it. Switch between English and French in **Bilingual content** and use **Save changes** to save both languages together. The English title suggests a slug during creation. Drafts can adjust their slug until publication. Saving a published project updates its public content and preserves its URL. If someone else saved the project first, the editor keeps your inputs and asks you to reopen the project before trying again.
+
+The editor shows publication readiness. Publishing, archiving, featuring, and deletion are planned for Phase 5.7. Media uploads and gallery controls are deferred.
+
+Run `npm test -- --grep 'Projects|Project editor'` from `admin/` for the listing and editor checks against local Supabase.
 
 ## Project documentation
 

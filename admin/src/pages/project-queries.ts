@@ -40,16 +40,24 @@ export async function fetchProjects(client: AdminClient, filters: typeof initial
   return { rows: result.data, count: result.count }
 }
 
-export async function fetchProjectOptions(client: AdminClient, signal: AbortSignal) {
-  const [categories, series, ...totals] = await Promise.all([
+export async function fetchProjectRelationships(client: AdminClient, signal: AbortSignal) {
+  const [categories, series] = await Promise.all([
     client.from('categories').select('id,name_en,name_fr').order('display_order').order('name_en').order('id').abortSignal(signal),
     client.from('event_series').select('id,slug,title_en,title_fr').order('display_order').order('slug').abortSignal(signal),
+  ])
+  if (categories.error || series.error) throw new Error('Project relationships unavailable')
+  return { categories: categories.data, series: series.data }
+}
+
+export async function fetchProjectOptions(client: AdminClient, signal: AbortSignal) {
+  const [relationships, ...totals] = await Promise.all([
+    fetchProjectRelationships(client, signal),
     ...['', ...statuses].map(status => {
       const query = client.from('projects').select('id', { count: 'exact', head: true })
       return (status ? query.eq('status', status) : query).abortSignal(signal)
     }),
   ])
   const counts = totals.map(result => result.error ? null : result.count)
-  if (categories.error || series.error || !counts.every(count => count !== null)) throw new Error('Project options unavailable')
-  return { categories: categories.data, series: series.data, counts }
+  if (!counts.every(count => count !== null)) throw new Error('Project totals unavailable')
+  return { ...relationships, counts }
 }

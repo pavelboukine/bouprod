@@ -262,3 +262,27 @@ body { margin: 0; min-width: 320px; }
   .project-controls .project-search { flex-basis: 100%; }
   .project-pagination { flex-wrap: wrap; }
 }
+
+.project-title-link:hover, .project-title-link:focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+.project-editor-heading, .editor-section-heading, .editor-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.project-editor-heading, .editor-section-heading { justify-content: space-between; }
+.project-editor-heading h1 { overflow-wrap: anywhere; margin-bottom: 0.3rem; }
+.editor-back { display: inline-flex; gap: 0.4rem; align-items: center; margin-bottom: 1.15rem; color: var(--muted-foreground); font-size: 0.9rem; }
+.editor-panels { display: grid; gap: 1rem; min-width: 0; }
+.editor-panels h2, .editor-dialog h2 { font-size: 1.05rem; font-weight: 650; }
+.editor-fields, .editor-copy { display: grid; gap: 1rem; margin-top: 0.8rem; }
+.editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.editor-panels .field { font-size: 0.85rem; min-width: 0; }
+.editor-panels select, .editor-panels textarea { width: 100%; border: 1px solid var(--input); border-radius: 0.45rem; background: var(--background); padding: 0.5rem 0.65rem; }
+.editor-panels input, .editor-panels select { min-height: 2.5rem; }
+.editor-panels textarea { resize: vertical; }
+.editor-panels [aria-invalid="true"] { border-color: var(--destructive); }
+.editor-panels .muted { font-size: 0.85rem; }
+.editor-checklist { margin-block: 0.7rem; display: grid; gap: 0.4rem; font-size: 0.85rem; }
+.editor-checklist li { display: flex; gap: 0.5rem; align-items: center; }
+.editor-feedback { padding: 0.65rem 0.85rem; margin-bottom: 0.85rem; border: 1px solid var(--border); border-radius: 0.45rem; }
+.editor-dialog { width: min(25rem, calc(100vw - 2rem)); margin: auto; padding: 1.25rem; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 0.55rem; }
+.editor-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.editor-dialog p { margin-block: 0.5rem 1rem; }
+.editor-dialog .editor-actions { justify-content: flex-end; }
+@media (max-width: 600px) { .editor-fields { grid-template-columns: minmax(0, 1fr); } }

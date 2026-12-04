@@ -59,7 +59,7 @@ function Navigation({ role }: { role: TeamRole }) {
 export default function AdminLayout({ client, email, role }: { client: AdminClient; email: string; role: TeamRole }) {
   const { busy, error, signOut } = useSignOut(client)
   const { pathname } = useLocation()
-  const pageTitle = pathname === '/projects' ? 'Projects' : pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
+  const pageTitle = pathname.startsWith('/projects') ? 'Projects' : pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (
     <div className="admin-layout">
