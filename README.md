@@ -54,6 +54,17 @@ Start local BOUPROD Supabase first. From `admin/`, run `npm ci`, then copy `.env
 
 Run `npm run dev` from `admin/` and open [the local admin app](http://127.0.0.1:5174/). Press Ctrl+C to stop Vite. See [local administrator provisioning](docs/ARCHITECTURE.md#first-local-administrator) before first sign-in.
 
+### Restart the local admin after reboot
+
+On macOS, run `open -a OrbStack` and wait until `docker info` succeeds. Then run these commands from the BOUPROD repository root. Create the dedicated network using the one-time setup above if it is missing.
+
+```sh
+supabase start --network-id bouprod-local
+npm --prefix admin run dev
+```
+
+Open the [local admin app](http://127.0.0.1:5174/) once Vite reports that it is ready. The ignored environment file and local administrator account are reused after a reboot.
+
 From `admin/`, run `npm run typecheck`, `npm run lint`, and `npm run build`. `npm test` runs the integration suite with desktop Chrome installed and the local Supabase stack running. The suite starts Vite on port 5174 and uses temporary local accounts and content that it removes after testing. Stop any manually started Vite process before running it. Run the suites sequentially so their fixtures stay separate. Run [database tests and lint](docs/ARCHITECTURE.md#local-migrations-and-tests) from the repository root.
 
 Regenerate the checked-in types after applying schema changes locally. Run this from the repository root.
