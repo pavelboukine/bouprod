@@ -1,0 +1,14 @@
+# Roadmap
+
+| Phase | Work |
+| --- | --- |
+| 0 · Repository discovery | Complete. Inspected the static page, assets, Git setup, and local tooling. |
+| 1 · Project foundation | Current. Establish repository conventions, project documentation, and collaboration boundaries. |
+| 2 · Supabase foundation | Establish the Supabase project and development workflow. Document environment configuration and credential boundaries. |
+| 3 · Content schema and security | Design schema and migrations, define localization and publication rules, and verify database and Storage access policies. |
+| 4 · Administration authentication | Establish team sign-in and access management. Verify role restrictions against the agreed permission model. |
+| 5 · Project and media management | Build project, series, edition, and media workflows, including publication, featuring, and ordering. |
+| 6 · Additional content and inquiry management | Add supporting content workflows and implement inquiry submission, storage, email notification, and dashboard review. |
+| 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |
+| 8 · Frontend handoff and collaboration | Deliver verified examples and integration guidance to Matia. Resolve contract gaps with the public frontend. |
+| 9 · Testing and production launch | Test bilingual content, access boundaries, media, inquiries, and responsive behavior. Migrate production when ready. |

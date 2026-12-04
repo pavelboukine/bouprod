@@ -1,0 +1,31 @@
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+/secrets/
+
+# Dependencies and generated output
+node_modules/
+/dist/
+/build/
+/out/
+/coverage/
+/.next/
+/.nuxt/
+/.output/
+/.vite/
+/.turbo/
+
+# Local deployment metadata and logs
+.vercel/
+*.log
+
+# macOS metadata
+.DS_Store
+.AppleDouble
+._*

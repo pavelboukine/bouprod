@@ -1,0 +1,28 @@
+# Project scope
+
+## Business and audience
+
+BOUPROD is an independent, production-first audiovisual and creative event company based in Ottawa–Gatineau and serving Ontario and Quebec. The primary audience is event organizers, promoters, production partners, and creative collaborators.
+
+Services include full-service audiovisual production, lighting design and technical operation, standalone lighting packages with simplified controls, original event concepts and productions, festival and nightlife collaborations, and wedding DJ, entertainment, and AV services.
+
+Snowy Après at Camp Fortune is the flagship original event and part of the company's founding story. Boukine is the founder and resident artist. His recorded DJ sets will appear in Music, primarily through YouTube embeds.
+
+## Public website
+
+- Use distinct pages with clearly defined sections. Proposed navigation includes Home, Work / Portfolio, Production, Experiences, Snowy Après, Weddings, Music, About, and Contact. Final navigation and page structure remain open.
+- Support English and French. Feature curated flagship projects on Home and provide a larger completed-work archive in the portfolio.
+- Support client logos, partners, sponsors, verified achievements, and wedding testimonials. Direct visitors to consultations and custom inquiries.
+- Use existing monochromatic branding and glyph, deep RGB gradients, cinematic photography and footage, experimental motion, and production-oriented visual storytelling. Matia owns final visual decisions.
+- Give Weddings a luxury-inspired treatment with brighter colours, softer gradients, elegant typography, and floral influences while retaining a connection to BOUPROD.
+- Give Snowy Après a dedicated immersive experience with its founding story, past editions, galleries, recaps, artist lineups, and sponsors. Include upcoming edition information when applicable. The homepage has no requirement for a dedicated upcoming-events section. Instagram integration is optional and undecided.
+
+## Administration and inquiries
+
+Build a lightweight custom administration dashboard for Pavel, Matia, and future staff. It should manage projects, media uploads and organization, event series and editions, featured selections, portfolio order, publication, partners and sponsors, testimonials, DJ sets, incoming inquiries, and authorized team access. Administrator and editor roles are proposed, with permissions pending backend design.
+
+Use one inquiry flow with a selectable type. Default to general from Home, production from Production, and wedding from Weddings. Sponsorship is a possible Snowy Après default if that inquiry type is adopted. Visitors can override the default. Store submissions securely and notify BOUPROD by email.
+
+## Excluded functionality
+
+Public pricing, dry-hire equipment catalogues, equipment rental systems, visual page builders, payments, contract management, and a full CRM are outside scope. Flux DJ remains a separate downstream application used after initial inquiries.
