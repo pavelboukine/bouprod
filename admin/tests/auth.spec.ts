@@ -639,3 +639,311 @@ test('Project grid reserves responsive columns for one or multiple cards', async
     sql(`delete from projects where slug in ('${key}-one','${key}-two');`)
   }
 })
+
+test('Categories and event series are protected by active staff membership', async ({ page }) => {
+  for (const path of ['/categories', '/event-series/new']) {
+    await page.goto(path)
+    await expect(page).toHaveURL(/\/sign-in$/)
+  }
+  await login(page, users.nonmember.email)
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  for (const path of ['/categories', '/event-series']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  }
+})
+
+test('Categories support bilingual names, order, safe URLs and administrator-only deletion', async ({ page }) => {
+  test.setTimeout(60_000)
+  const marker = `Taxonomy ${randomUUID()}`
+  const slug = marker.toLowerCase().replace(' ', '-')
+  const setupProject = randomUUID()
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Categories', exact: true }).click()
+    await page.getByRole('link', { name: 'New category' }).click()
+    await page.getByRole('button', { name: 'Create category' }).click()
+    await expect(page.getByText('English is required.')).toBeVisible()
+    await expect(page.getByText('French is required.')).toBeVisible()
+    await page.getByLabel('English name').fill(marker)
+    await page.getByLabel('French name').fill('Catégorie A')
+    await page.getByLabel('Display order').fill('-2147483647')
+    await expect(page.locator('#slug')).toBeHidden()
+    await page.getByRole('button', { name: 'Create category' }).click()
+    await expect(page.getByRole('heading', { name: marker, exact: true })).toBeVisible()
+    const firstId = sql(`select id from categories where slug='${slug}';`)
+    expect(firstId).toMatch(/^[0-9a-f-]{36}$/)
+    await expect(page.getByText('Only administrators can delete it.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Delete category' })).toHaveCount(0)
+
+    await page.getByLabel('English name').fill(marker + ' revised')
+    await page.getByLabel('French name').fill('Catégorie révisée')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect(sql(`select slug || '|' || name_fr from categories where id='${firstId}';`)).toBe(`${slug}|Catégorie révisée`)
+    await page.locator('main').getByRole('link', { name: 'Categories', exact: true }).click()
+    await page.getByRole('link', { name: 'New category' }).click()
+    await page.getByLabel('English name').fill(marker)
+    await page.getByLabel('French name').fill('Catégorie B')
+    await page.getByLabel('Display order').fill('-2147483648')
+    await page.getByRole('button', { name: 'Create category' }).click()
+    await expect(page.getByRole('heading', { name: marker, exact: true })).toBeVisible()
+    const secondId = sql(`select id from categories where slug='${slug}-2';`)
+    expect(secondId).toMatch(/^[0-9a-f-]{36}$/)
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await login(page, users.administrator.email)
+    await page.getByRole('link', { name: 'Categories', exact: true }).click()
+    const rows = page.getByRole('table').locator('tbody tr')
+    await expect(rows.first()).toContainText('Catégorie B')
+    await expect(rows.nth(1)).toContainText('Catégorie révisée')
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 950 })
+      expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_TAXONOMY_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_TAXONOMY_SCREENSHOTS}/categories-${width}.png` })
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 950 })
+
+    sql(`insert into projects(id, slug, category_id) values ('${setupProject}', '${slug}-project', '${firstId}');`)
+    await page.reload()
+    const referenced = rows.filter({ hasText: 'Catégorie révisée' })
+    await expect(referenced.getByRole('cell').last()).toHaveText('1')
+    await referenced.getByRole('link').click()
+    await expect(page.getByText('1 project uses this category.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Delete category' })).toHaveCount(0)
+
+    await page.goto('/categories/' + secondId)
+    const deleteCategory = page.getByRole('button', { name: 'Delete category' })
+    await deleteCategory.click()
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Delete this category?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(deleteCategory).toBeVisible()
+    await deleteCategory.click()
+    sql(`update projects set category_id='${secondId}' where id='${setupProject}';`)
+    await page.getByRole('button', { name: 'Confirm deletion' }).click()
+    await expect(page.getByRole('alert')).toContainText('Projects now use this category')
+    await expect(page.getByText('1 project uses this category.')).toBeVisible()
+    sql(`update projects set category_id='${firstId}' where id='${setupProject}';`)
+    await page.reload()
+    await deleteCategory.click()
+    await page.getByRole('button', { name: 'Confirm deletion' }).click()
+    await expect(page).toHaveURL(/\/categories$/)
+    expect(sql(`select count(*) from categories where id='${secondId}';`)).toBe('0')
+  } finally {
+    sql(`delete from projects where id='${setupProject}'; delete from categories where slug in ('${slug}','${slug}-2');`)
+  }
+})
+
+test('Event series drafts support bilingual editing, retries, ordering, search and concurrent edit protection', async ({ page }) => {
+  test.setTimeout(60_000)
+  const marker = `Série ${randomUUID()}`
+  const french = marker + ' français'
+  let id = ''
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Event series', exact: true }).click()
+    await page.getByRole('link', { name: 'New event series' }).click()
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Untitled event series' })).toBeVisible()
+    id = new URL(page.url()).pathname.split('/').at(-1)!
+    expect(id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(sql(`select status || '|' || (title_en is null) from event_series where id='${id}';`)).toBe('draft|true')
+    await expect(page.getByRole('button', { name: 'Delete event series' })).toHaveCount(0)
+    await page.getByLabel('English title').fill(marker)
+    await page.getByLabel('English description').fill('English series copy')
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await page.getByLabel('French title').fill(french)
+    await page.getByLabel('French description').fill('Contenu français')
+    await page.getByLabel('Display order').fill('-123')
+    await page.locator('main').getByRole('link', { name: 'Event series', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Discard unsaved changes?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Stay here' }).click()
+    await expect(page.getByLabel('French description')).toHaveValue('Contenu français')
+    await page.route('**/rest/v1/event_series?*', route => route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, json: { code: 'XX000' } }) : route.fallback(), { times: 1 })
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('alert')).toContainText('Could not save')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+
+    await page.locator('main').getByRole('link', { name: 'Event series', exact: true }).click()
+    const search = page.getByRole('searchbox', { name: 'Search event series' })
+    await search.fill(french)
+    const cards = page.getByRole('list', { name: 'Event series cards' })
+    await expect(cards.getByRole('listitem')).toHaveCount(1)
+    await page.getByLabel('Status', { exact: true }).selectOption('published')
+    await expect(page.getByText('No matching event series.')).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('draft')
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 950 })
+      await expect(cards.getByRole('listitem')).toHaveCount(1)
+      expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+      const bounds = await cards.getByRole('listitem').boundingBox()
+      expect(bounds?.width).toBeLessThanOrEqual(336)
+      if (process.env.BOUPROD_TAXONOMY_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_TAXONOMY_SCREENSHOTS}/series-list-${width}.png` })
+      }
+    }
+    await cards.getByRole('link', { name: marker, exact: true }).click()
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await expect(page.getByLabel('French description')).toHaveValue('Contenu français')
+    await expect(page.getByLabel('Display order')).toHaveValue('-123')
+    await page.getByLabel('French title').fill('Unsaved French title')
+    sql(`update event_series set title_en='Concurrent series edit' where id='${id}';`)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('alert')).toContainText('This record changed')
+    await expect(page.getByLabel('French title')).toHaveValue('Unsaved French title')
+    expect(sql(`select title_en || '|' || status from event_series where id='${id}';`)).toBe('Concurrent series edit|draft')
+  } finally {
+    if (id) sql(`delete from event_series where id='${id}';`)
+  }
+})
+
+test('Event series manages editions with covers, guarded associations and public visibility', async ({ page }) => {
+  test.setTimeout(65_000)
+  page.setDefaultTimeout(8000)
+  const marker = `Editions ${randomUUID()}`
+  const key = marker.toLowerCase().replace(' ', '-')
+  const [series, otherSeries, category, cover, published, standalone, race, undated, unusedSeries] = Array.from({ length: 9 }, () => randomUUID())
+  const object = `assets/${cover}.png`
+  const thumbnail = `assets/${cover}.thumb.png`
+  const status = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
+  expect(status.API_URL.replace('localhost', '127.0.0.1')).toBe(api)
+  const privileged = createClient(api, status.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  const anonymous = createClient(api, status.PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.administrator.email)
+    await expect(page.getByRole('link', { name: 'Event series', exact: true })).toBeVisible()
+    const png = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 640
+      canvas.height = 360
+      const paint = canvas.getContext('2d')!
+      paint.fillStyle = '#7552a0'
+      paint.fillRect(0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL().split(',')[1]
+    }), 'base64')
+    for (const name of [object, thumbnail]) {
+      const uploaded = await privileged.storage.from('bouprod-media').upload(name, png, { contentType: 'image/png' })
+      expect(uploaded.error).toBeNull()
+    }
+    sql(`begin;
+      insert into categories(id,slug,name_en,name_fr) values ('${category}','${key}','${marker} category','Catégorie test');
+      insert into event_series(id,slug,title_en) values ('${series}','${key}','${marker}'), ('${otherSeries}','${key}-other','${marker} other');
+      insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,event_date,end_date,status)
+      values
+        ('${published}','${key}-dated','${marker} dated','Titre','Copy','Texte','${category}','${series}','2026-08-08','2026-08-10','published'),
+        ('${standalone}','${key}-standalone','${marker} standalone',null,null,null,null,null,'2026-07-01',null,'draft'),
+        ('${race}','${key}-race','${marker} race',null,null,null,null,null,null,null,'draft'),
+        ('${undated}','${key}-undated','${marker} undated',null,null,null,null,'${series}',null,null,'draft');
+      insert into media_assets(id,media_type,storage_bucket,object_path,thumbnail_object_path,thumbnail_size_bytes)
+        values ('${cover}','image','bouprod-media','${object}','${thumbnail}',${png.length});
+      insert into project_media(project_id,media_asset_id,placement) values ('${published}','${cover}','cover');
+      commit;`)
+    const publicProject = await anonymous.from('projects').select('id').eq('id', published)
+    expect(publicProject.error).toBeNull()
+    expect(publicProject.data).toEqual([])
+    expect((await anonymous.storage.from('bouprod-media').createSignedUrl(thumbnail, 120)).error).toBeTruthy()
+
+    await page.getByRole('link', { name: 'Event series', exact: true }).click()
+    await page.getByRole('searchbox', { name: 'Search event series' }).fill(marker)
+    const card = page.getByRole('list', { name: 'Event series cards' }).getByRole('listitem').filter({ has: page.getByRole('link', { name: marker, exact: true }) })
+    await expect(card).toContainText('2 projects · 1 published')
+    await card.getByRole('link').click()
+    await expect(page.getByText('2 projects use this event series.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Delete event series' })).toHaveCount(0)
+    await expect(page.getByText(/Its projects stay hidden from the public/)).toBeVisible()
+    const editions = page.getByRole('list', { name: 'Edition projects' })
+    const dated = editions.getByRole('listitem').first()
+    await expect(dated).toContainText('dated')
+    await expect(dated).toContainText(/Aug.*8.*10.*2026/)
+    await expect(dated).toContainText('published')
+    const thumb = dated.locator('img')
+    await dated.scrollIntoViewIfNeeded()
+    await expect(thumb).toHaveAttribute('src', new RegExp(cover + '\\.thumb\\.png'))
+    await expect.poll(() => thumb.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(640)
+    await expect(editions.getByRole('listitem').last()).toContainText('No date')
+
+    await page.getByRole('button', { name: 'Associate existing project' }).click()
+    const picker = page.getByRole('dialog')
+    await picker.getByRole('searchbox').fill(marker)
+    await expect(picker.getByRole('radio')).toHaveCount(2)
+    await picker.getByRole('radio', { name: new RegExp(marker + ' race') }).check()
+    sql(`update projects set event_series_id='${otherSeries}' where id='${race}';`)
+    await picker.getByRole('button', { name: 'Associate project' }).click()
+    await expect(picker.getByRole('alert')).toContainText('joined another series')
+    await expect(picker.getByRole('radio', { name: new RegExp(marker + ' race') })).toHaveCount(0)
+    await picker.getByRole('radio', { name: new RegExp(marker + ' standalone') }).check()
+    await picker.getByRole('button', { name: 'Associate project' }).click()
+    await expect(editions.getByRole('link', { name: marker + ' standalone' })).toBeVisible()
+    await expect(page.getByText('3 projects use this event series.')).toBeVisible()
+    expect(sql(`select event_series_id from projects where id='${race}';`)).toBe(otherSeries)
+
+    await page.getByRole('link', { name: 'New project', exact: true }).click()
+    await expect(page.getByLabel('Event series', { exact: true })).toHaveValue(series)
+    await page.getByLabel('English title').fill(marker + ' new')
+    await page.getByLabel('Primary category', { exact: true }).selectOption(category)
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('heading', { name: marker + ' new' })).toBeVisible()
+    expect(sql(`select event_series_id || '|' || status from projects where slug='${key}-new';`)).toBe(`${series}|draft`)
+
+    await page.goto('/projects/' + published)
+    await expect(page.getByText(/Projects in this draft series stay hidden/)).toBeVisible()
+    await page.getByLabel('Event series', { exact: true }).selectOption(otherSeries)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Confirm the change to this project’s existing event series.')).toBeVisible()
+    expect(sql(`select event_series_id from projects where id='${published}';`)).toBe(series)
+    await page.getByRole('checkbox', { name: 'Confirm change to this project’s existing event series' }).check()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect(sql(`select event_series_id from projects where id='${published}';`)).toBe(otherSeries)
+
+    sql(`insert into event_series(id,slug,title_en) values ('${unusedSeries}','${key}-unused','${marker} unused');`)
+    await page.goto('/event-series/' + unusedSeries)
+    await page.getByRole('button', { name: 'Delete event series' }).click()
+    await page.getByRole('button', { name: 'Confirm deletion' }).click()
+    await expect(page).toHaveURL(/\/event-series$/)
+    expect(sql(`select count(*) from event_series where id='${unusedSeries}';`)).toBe('0')
+  } finally {
+    sql(`begin;
+      delete from projects where slug like '${key}-%';
+      delete from event_series where id in ('${series}','${otherSeries}','${unusedSeries}');
+      delete from categories where id='${category}';
+      delete from media_assets where id='${cover}';
+      commit;`)
+    expect((await privileged.storage.from('bouprod-media').remove([object, thumbnail])).error).toBeNull()
+  }
+})
+
+test('Project editor refreshes new category and series options without losing unsaved content', async ({ page }) => {
+  const marker = `Setup ${randomUUID()}`
+  const key = marker.toLowerCase().replace(' ', '-')
+  const [category, series] = [randomUUID(), randomUUID()]
+  let simulateEmpty = true
+  await page.route(/\/rest\/v1\/(categories|event_series)\?/, route =>
+    simulateEmpty ? route.fulfill({ json: [] }) : route.continue())
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Projects', exact: true }).click()
+    await page.getByRole('link', { name: 'New project', exact: true }).click()
+    await page.getByLabel('English title').fill(marker)
+    await expect(page.getByRole('link', { name: 'Manage categories (opens in a new tab)' })).toHaveAttribute('target', '_blank')
+    await expect(page.getByRole('link', { name: 'Manage event series (opens in a new tab)' })).toHaveAttribute('href', '/event-series')
+    sql(`insert into categories(id,slug,name_en,name_fr) values ('${category}','${key}','${marker} category','Catégorie');
+      insert into event_series(id,slug,title_en) values ('${series}','${key}','${marker} series');`)
+    simulateEmpty = false
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByLabel('Primary category').locator(`option[value="${category}"]`)).toHaveText(marker + ' category')
+    await expect(page.getByLabel('Event series', { exact: true }).locator(`option[value="${series}"]`)).toHaveText(marker + ' series')
+    await expect(page.getByLabel('English title')).toHaveValue(marker)
+    await expect(page.getByLabel('Event series', { exact: true })).toHaveValue('')
+  } finally {
+    sql(`delete from categories where id='${category}'; delete from event_series where id='${series}';`)
+  }
+})

@@ -11,10 +11,6 @@ import type { TeamRole } from '@/auth/use-admin-session'
 import type { AdminClient } from '@/lib/supabase'
 import logo from '@/assets/bouprod.png'
 
-const workspace = [
-  { label: 'Event series', icon: CalendarRange },
-  { label: 'Categories', icon: Tags },
-]
 const additional = [
   { label: 'Partners', icon: Users },
   { label: 'Testimonials', icon: CircleHelp },
@@ -27,7 +23,7 @@ const administration = [
 
 function Navigation({ role }: { role: TeamRole }) {
   const groups = [
-    { name: 'Workspace', items: workspace },
+    { name: 'Workspace', items: [] },
     { name: 'Additional content', items: role === 'administrator' ? [...additional, { label: 'Inquiries', icon: Archive }] : additional },
     { name: 'Administration', items: role === 'administrator' ? administration : administration.slice(1) },
   ]
@@ -40,16 +36,18 @@ function Navigation({ role }: { role: TeamRole }) {
             <>
               <NavLink to="/" end className="nav-row"><LayoutDashboard /> Overview</NavLink>
               <NavLink to="/projects" className="nav-row"><FolderOpen /> Projects</NavLink>
+              <NavLink to="/event-series" className="nav-row"><CalendarRange /> Event series</NavLink>
+              <NavLink to="/categories" className="nav-row"><Tags /> Categories</NavLink>
               <NavLink to="/media" className="nav-row"><Images /> Media library</NavLink>
             </>
           )}
-          <ul>
+          {group.items.length > 0 && <ul>
             {group.items.map(({ label, icon: Icon }) => (
               <li key={label} className="nav-row planned" aria-disabled="true">
                 <Icon aria-hidden="true" /> <span>{label}</span><small>Planned</small>
               </li>
             ))}
-          </ul>
+          </ul>}
         </section>
       ))}
     </nav>
@@ -59,7 +57,10 @@ function Navigation({ role }: { role: TeamRole }) {
 export default function AdminLayout({ client, email, role }: { client: AdminClient; email: string; role: TeamRole }) {
   const { busy, error, signOut } = useSignOut(client)
   const { pathname } = useLocation()
-  const pageTitle = pathname === '/media' ? 'Media library' : pathname.startsWith('/projects') ? 'Projects' : pathname === '/team' ? 'Team' : pathname === '/inquiries' ? 'Inquiries' : 'Overview'
+  const pageTitle = ({
+    media: 'Media library', projects: 'Projects', categories: 'Categories', 'event-series': 'Event series',
+    team: 'Team', inquiries: 'Inquiries',
+  } as Record<string, string>)[pathname.split('/')[1]] ?? 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (
     <div className="admin-layout">

@@ -8,7 +8,7 @@ The standalone administration application uses React, Vite, and its own dependen
 
 Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publishable key in the `apikey` header. The following read queries use public permissions. Keep privileged keys out of the public frontend.
 
-- Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. Sort by `display_order`, then slug for a stable tie-breaker. Draft and archived projects are hidden. Published editions also require a published `event_series`.
+- Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. Sort by `display_order`, then slug for a stable tie-breaker. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
 - Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association. Use the private Storage delivery contract below for hosted assets.
 - Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, Music, and the inquiry submission contract remain open.
@@ -20,12 +20,15 @@ In the first example, remove the featured filter for the full portfolio. Replace
 ```text
 GET /rest/v1/projects?select=slug,title_en,title_fr,event_date,category:categories(slug,name_en,name_fr)&is_featured=eq.true&order=display_order.asc,slug.asc&limit=12
 GET /rest/v1/projects?slug=eq.example-project&select=slug,title_en,title_fr,description_en,description_fr,cover:project_media(media_assets(media_type,storage_bucket,object_path,thumbnail_object_path,provider,external_id,alt_text_en,alt_text_fr,credits)),gallery:project_media(display_order,media_assets(media_type,storage_bucket,object_path,thumbnail_object_path,provider,external_id,alt_text_en,alt_text_fr,credits))&cover.placement=eq.cover&gallery.placement=eq.gallery&gallery.order=display_order.asc,media_asset_id.asc
-GET /rest/v1/event_series?slug=eq.snowy-apres&select=slug,title_en,title_fr,description_en,description_fr,projects(slug,title_en,title_fr,event_date)&projects.order=display_order.asc,slug.asc
+GET /rest/v1/categories?select=slug,name_en,name_fr,display_order&order=display_order.asc,slug.asc
+GET /rest/v1/event_series?select=slug,title_en,title_fr,display_order&order=display_order.asc,slug.asc
+GET /rest/v1/event_series?slug=eq.snowy-apres&select=slug,title_en,title_fr,description_en,description_fr,projects(slug,title_en,title_fr,event_date,end_date,display_order)&projects.order=event_date.desc.nullslast,slug.asc&projects.limit=12
+GET /rest/v1/projects?event_series.slug=eq.snowy-apres&select=slug,title_en,title_fr,event_date,end_date,event_series!inner(slug)&order=event_date.desc.nullslast,slug.asc&limit=12&offset=12
 ```
 
 The `cover` array contains zero or one association. Render the `gallery` array in returned order. The same asset can appear in both arrays. A detached asset remains available to the public when another published project still exposes it.
 
-An absent or hidden project returns an empty result with this list-based query. Use [content model](CONTENT_MODEL.md) for field and relationship details and [project scope](PROJECT_SCOPE.md) for creative direction.
+Categories are returned in editorial display order. For editions, the examples order by newest event date, then slug, with undated editions last. Use the final query with an offset for subsequent edition pages. An absent or hidden project or series returns an empty result. A visible series can have an empty `projects` array. Use [content model](CONTENT_MODEL.md) for field and relationship details and [project scope](PROJECT_SCOPE.md) for creative direction.
 
 ## Public media delivery
 

@@ -348,3 +348,28 @@ body { margin: 0; min-width: 320px; }
 .gallery-tile-actions { padding: 0.55rem; display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
 .media-details.gallery-picker { max-width: min(100vw, 56rem) !important; }
 .gallery-picker .project-controls { padding: 0.65rem; }
+
+.taxonomy-editor { max-width: 55rem; }
+.taxonomy-advanced { margin-top: 1rem; }
+.taxonomy-results { margin-top: 1rem; }
+.taxonomy-grid > li { min-width: 0; }
+.taxonomy-grid > li:only-child { width: 100%; max-width: 21rem; }
+.taxonomy-tile { height: 100%; }
+.taxonomy-tile .project-tile-content h2 { min-height: 0; }
+.taxonomy-actions { margin-top: 1rem; }
+.taxonomy-actions h2, .taxonomy-editions h2 { font-size: 1.05rem; font-weight: 650; }
+.taxonomy-actions p, .taxonomy-editions p { margin-top: 0.55rem; font-size: 0.85rem; }
+.taxonomy-editions .project-grid { margin-top: 0.75rem; }
+.taxonomy-editions h3, .series-project-options strong { font-weight: 650; }
+.series-project-options { display: grid; gap: 0.4rem; }
+.series-project-options label { display: flex; gap: 0.7rem; align-items: center; padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.45rem; overflow-wrap: anywhere; }
+.series-project-options small { display: block; }
+.series-project-options input { accent-color: var(--foreground); }
+.relationship-help { margin-top: 0.45rem; }
+@media (max-width: 600px) {
+  .category-table { table-layout: fixed; }
+  .category-table th, .category-table td { min-width: 0; padding-inline: 0.4rem; overflow-wrap: anywhere; }
+  .category-table thead th:nth-child(3) { width: 5.7rem; }
+  .category-table thead th:nth-child(4) { width: 4.5rem; white-space: nowrap; }
+  .category-table td:nth-child(3) { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+}

@@ -1,25 +1,29 @@
 import type { QueryData } from '@supabase/supabase-js'
 import type { AdminClient } from '@/lib/supabase'
 
+export const projectCover = 'cover:project_media(media_assets(id,media_type,storage_bucket,object_path,thumbnail_object_path,alt_text_en))'
 export const pageSize = 12
 export const statuses = ['published', 'draft', 'archived'] as const
 export const initialFilters = { search: '', status: '', category: '', series: '', featured: '', sort: 'updated', page: 0 }
 
 function projectQuery(client: AdminClient) {
   return client.from('projects').select(
-    'id,title_en,title_fr,event_date,venue,status,is_featured,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr),cover:project_media(media_assets(id,media_type,storage_bucket,object_path,thumbnail_object_path,alt_text_en))',
+    `id,title_en,title_fr,event_date,venue,status,is_featured,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr),${projectCover}`,
     { count: 'exact' },
   ).eq('cover.placement', 'cover')
 }
 
 export type Project = QueryData<ReturnType<typeof projectQuery>>[number]
 
+export function searchOperand(value: string) {
+  // Quote the PostgREST operand after escaping PostgreSQL regex metacharacters.
+  return JSON.stringify(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+}
+
 export async function fetchProjects(client: AdminClient, filters: typeof initialFilters, signal: AbortSignal) {
   const query = projectQuery(client)
   if (filters.search) {
-    // Quote the PostgREST operand after escaping PostgreSQL regex metacharacters.
-    const pattern = filters.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const operand = JSON.stringify(pattern)
+    const operand = searchOperand(filters.search)
     query.or(['title_en', 'title_fr', 'venue'].map(column => column + '.imatch.' + operand).join(','))
   }
   if (filters.status) query.eq('status', filters.status)
@@ -43,7 +47,7 @@ export async function fetchProjects(client: AdminClient, filters: typeof initial
 export async function fetchProjectRelationships(client: AdminClient, signal: AbortSignal) {
   const [categories, series] = await Promise.all([
     client.from('categories').select('id,name_en,name_fr').order('display_order').order('name_en').order('id').abortSignal(signal),
-    client.from('event_series').select('id,slug,title_en,title_fr').order('display_order').order('slug').abortSignal(signal),
+    client.from('event_series').select('id,slug,title_en,title_fr,status').order('display_order').order('slug').abortSignal(signal),
   ])
   if (categories.error || series.error) throw new Error('Project relationships unavailable')
   return { categories: categories.data, series: series.data }

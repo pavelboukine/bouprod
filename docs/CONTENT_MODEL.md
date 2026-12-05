@@ -15,11 +15,11 @@ Primary records have creation and update timestamps. Slugs use lowercase letters
 
 ## Publication
 
-Projects and series start as drafts and may be published or archived. Publishing requires non-blank English and French titles and descriptions. Projects also require a slug and category. The database sets `published_at` on each transition to published and keeps it when a project leaves publication. A published edition appears publicly while its series is published. Archiving a series hides its editions and their media links from public access without changing the editions' own status.
+Projects and series start as drafts and may be published or archived. Publishing requires non-blank English and French titles and descriptions. Projects also require a slug and category. The database sets `published_at` on each transition to published and keeps it when a project leaves publication. A published edition appears publicly only while its series is published. A standalone published project can appear without a series. Archiving a series hides its editions and their media links from public access without changing the editions' own status.
 
 ## Deletion and media
 
-Deleting a project removes its link rows and preserves reusable assets. Removing a referenced asset, category, or series is restricted. Reassign or remove its references first. Public media metadata becomes visible when at least one visible project references it. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
+Deleting a project removes its link rows and preserves reusable assets. Foreign keys prevent deletion of a referenced asset, category, or series. Category and series deletion requires an active administrator. Staff can change project associations before deletion. Public media metadata becomes visible when at least one visible project references it. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
 
 ## Deferred
 

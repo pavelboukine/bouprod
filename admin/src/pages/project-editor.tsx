@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { slugPattern, suggestSlug } from '@/lib/content-slug'
 import type { Tables, TablesUpdate } from '@/lib/database.types'
 import type { AdminClient } from '@/lib/supabase'
 import { ProjectMedia } from '@/media/project-media'
@@ -22,15 +23,10 @@ type Issues = Partial<Record<Field, string>>
 type ProjectRecord = Tables<'projects'>
 type Relationships = Awaited<ReturnType<typeof fetchProjectRelationships>>
 const fields = Object.keys(emptyFields) as Field[]
-const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 function toFields(project: ProjectRecord | null): Fields {
   if (!project) return emptyFields
   return Object.fromEntries(fields.map(field => [field, String(project[field] ?? '')])) as Fields
-}
-
-function suggestSlug(title: string) {
-  return title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
 function projectChanges(form: Fields, original: Fields): TablesUpdate<'projects'> {
@@ -42,6 +38,7 @@ function projectChanges(form: Fields, original: Fields): TablesUpdate<'projects'
 
 export default function ProjectEditor({ client }: { client: AdminClient }) {
   const { id } = useParams()
+  const { search } = useLocation()
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<{
     id: string | undefined
@@ -76,7 +73,9 @@ export default function ProjectEditor({ client }: { client: AdminClient }) {
   }, [client, id, attempt])
 
   if (value && typeof value !== 'string') {
-    return <EditorForm key={id ?? 'new'} client={client} project={value.project} relationships={value.relationships} />
+    const requestedSeries = id ? null : new URLSearchParams(search).get('series')
+    return <EditorForm key={id ?? 'new:' + (requestedSeries ?? '')} client={client} project={value.project}
+      relationships={value.relationships} requestedSeries={requestedSeries} />
   }
 
   return <section className="page-intro">
@@ -89,12 +88,19 @@ export default function ProjectEditor({ client }: { client: AdminClient }) {
   </section>
 }
 
-function EditorForm({ client, project, relationships }: { client: AdminClient; project: ProjectRecord | null; relationships: Relationships }) {
+function EditorForm({ client, project, relationships, requestedSeries }: {
+  client: AdminClient; project: ProjectRecord | null; relationships: Relationships; requestedSeries: string | null
+}) {
   const navigate = useNavigate()
   const location = useLocation()
   const [record, setRecord] = useState(project)
-  const [form, setForm] = useState(() => toFields(project))
+  const [options, setOptions] = useState(relationships)
+  const [refreshOptions, setRefreshOptions] = useState(0)
+  const [optionsError, setOptionsError] = useState(false)
   const [original, setOriginal] = useState(() => toFields(project))
+  const [initialSeries] = useState(() => relationships.series.some(item => item.id === requestedSeries) ? requestedSeries! : '')
+  const [form, setForm] = useState(() => project ? original : { ...original, event_series_id: initialSeries })
+  const [confirmSeriesChange, setConfirmSeriesChange] = useState(false)
   const [language, setLanguage] = useState<'en' | 'fr'>('en')
   const [multiDay, setMultiDay] = useState(Boolean(project?.event_date && project.end_date && project.end_date !== project.event_date))
   const advanced = useRef<HTMLDetailsElement>(null)
@@ -103,12 +109,15 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
   const [notice, setNotice] = useState(location.state?.draftCreated === true ? 'Draft created.' : '')
   const [saving, setSaving] = useState(false)
   const [mediaActive, setMediaActive] = useState(false)
-  const dirty = fields.some(field => form[field] !== original[field])
+  const dirty = fields.some(field => form[field] !== (!record && field === 'event_series_id' ? initialSeries : original[field]))
+  const seriesChanged = Boolean(record?.event_series_id && record.event_series_id !== form.event_series_id)
+  const selectedSeries = options.series.find(item => item.id === form.event_series_id)
   const saveRedirect = useRef(false)
   const pending = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    (dirty || saving || mediaActive) && !saveRedirect.current && currentLocation.pathname !== nextLocation.pathname,
+    (dirty || saving || mediaActive) && !saveRedirect.current &&
+      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
   )
 
   useEffect(() => {
@@ -121,7 +130,27 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
     if (dirty || saving || mediaActive) { event.preventDefault(); event.returnValue = '' }
   })
 
+  useEffect(() => {
+    const controller = new AbortController()
+    let request: AbortController | undefined
+    function refresh() {
+      request?.abort()
+      request = new AbortController()
+      const current = request
+      const signal = AbortSignal.any([controller.signal, current.signal, AbortSignal.timeout(8000)])
+      void fetchProjectRelationships(client, signal).then(data => {
+        if (!controller.signal.aborted && !current.signal.aborted) { setOptions(data); setOptionsError(false) }
+      }, () => {
+        if (!controller.signal.aborted && !current.signal.aborted) setOptionsError(true)
+      })
+    }
+    if (refreshOptions) refresh()
+    window.addEventListener('focus', refresh)
+    return () => { controller.abort(); window.removeEventListener('focus', refresh) }
+  }, [client, refreshOptions])
+
   function change(field: Field, value: string) {
+    if (field === 'event_series_id') setConfirmSeriesChange(false)
     setForm(current => ({
       ...current,
       [field]: value,
@@ -148,6 +177,7 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
     event.preventDefault()
     if (pending.current) return
     const nextIssues: Issues = {}
+    if (seriesChanged && !confirmSeriesChange) nextIssues.event_series_id = 'Confirm the change to this project’s existing event series.'
     if (form.slug.trim() && !slugPattern.test(form.slug.trim())) nextIssues.slug = 'Use lowercase letters, numbers, and single hyphens.'
     if (multiDay && ((form.event_date && !form.end_date) || (form.end_date && (!form.event_date || form.end_date < form.event_date)))) {
       nextIssues.end_date = 'Enter a start date and an end date on or after it.'
@@ -256,21 +286,38 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
             <Button type="submit" disabled={saving || Boolean(record && !dirty && !generatedSlug)}><Save />{saving ? 'Saving…' : record ? 'Save changes' : 'Create draft'}</Button>
           </div>
         </div>
-        {status === 'published' && <p className="editor-feedback">Saved changes affect publicly accessible content.</p>}
+        {status === 'published' && (!selectedSeries || selectedSeries.status === 'published') && <p className="editor-feedback">Saved changes affect publicly accessible content.</p>}
         {notice && <p className="editor-feedback" role="status">{notice}</p>}
         {error && <p className="editor-feedback form-error" role="alert">{error}</p>}
         <fieldset disabled={saving} className="editor-panels">
           <Card><CardContent>
             <h2>Project details</h2>
             <div className="editor-fields">
-              <label className="field" htmlFor="category_id"><span id="editor-category-label">Primary category</span><select {...fieldProps('category_id')} aria-labelledby="editor-category-label">
-                <option value="">No category</option>
-                {relationships.categories.map(item => <option key={item.id} value={item.id}>{item.name_en}</option>)}
-              </select>{issue('category_id')}</label>
-              <label className="field" htmlFor="event_series_id"><span id="editor-series-label">Event series</span><select {...fieldProps('event_series_id')} aria-labelledby="editor-series-label">
-                <option value="">No event series</option>
-                {relationships.series.map(item => <option key={item.id} value={item.id}>{item.title_en?.trim() || item.title_fr?.trim() || item.slug}</option>)}
-              </select></label>
+              <div>
+                <label className="field" htmlFor="category_id"><span id="editor-category-label">Primary category</span><select {...fieldProps('category_id')} aria-labelledby="editor-category-label">
+                  <option value="">No category</option>
+                  {options.categories.map(item => <option key={item.id} value={item.id}>{item.name_en}</option>)}
+                </select>{issue('category_id')}</label>
+                {!options.categories.length && <p className="muted relationship-help">No categories yet. <Link className="project-title-link" to="/categories" target="_blank" rel="noopener">Manage categories (opens in a new tab)</Link></p>}
+              </div>
+              <div>
+                <label className="field" htmlFor="event_series_id"><span id="editor-series-label">Event series</span><select {...fieldProps('event_series_id')} aria-labelledby="editor-series-label">
+                  <option value="">No event series</option>
+                  {options.series.map(item => <option key={item.id} value={item.id}>{item.title_en?.trim() || item.title_fr?.trim() || 'Untitled event series'}</option>)}
+                </select>{issue('event_series_id')}</label>
+                {!options.series.length && <p className="muted relationship-help">No event series yet. <Link className="project-title-link" to="/event-series" target="_blank" rel="noopener">Manage event series (opens in a new tab)</Link></p>}
+                {requestedSeries && !initialSeries && !form.event_series_id && <p className="muted relationship-help">The requested event series is unavailable. You can choose another or create a standalone project.</p>}
+                {seriesChanged && <label className="editor-date-toggle relationship-help">
+                  <input type="checkbox" checked={confirmSeriesChange} onChange={event => {
+                    setConfirmSeriesChange(event.target.checked)
+                    setIssues(current => ({ ...current, event_series_id: undefined }))
+                  }} /> Confirm change to this project’s existing event series
+                </label>}
+                {selectedSeries && selectedSeries.status !== 'published' && <p className="muted relationship-help">
+                  Projects in this {selectedSeries.status} series stay hidden from the public even if their project status is published.
+                </p>}
+              </div>
+              {optionsError && <p className="muted relationship-help" role="status">Could not refresh categories and event series. <Button type="button" variant="outline" size="sm" onClick={() => setRefreshOptions(value => value + 1)}>Retry options</Button></p>}
               <label className="field" htmlFor="attendance">Attendance<Input {...fieldProps('attendance')} type="number" min="0" max="2147483647" step="1" />{issue('attendance')}</label>
               <div className="editor-date-fields">
                 <label className="field" htmlFor="event_date">{multiDay ? 'Start date' : 'Event date'}
@@ -320,7 +367,7 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
           </CardContent></Card>
         </fieldset>
       </form>
-      {record ? <ProjectMedia client={client} projectId={record.id} published={status === 'published'} onActivityChange={setMediaActive} /> :
+      {record ? <ProjectMedia client={client} projectId={record.id} published={status === 'published' && (!record.event_series_id || options.series.some(item => item.id === record.event_series_id && item.status === 'published'))} onActivityChange={setMediaActive} /> :
         <Card className="project-media-panel"><CardContent><h2>Project media</h2>
           <p className="muted">Create the draft to add a cover or gallery.</p>
         </CardContent></Card>}

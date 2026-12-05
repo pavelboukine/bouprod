@@ -77,15 +77,25 @@ supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1
 
 The admin [Projects page](http://127.0.0.1:5174/projects) is available to active administrators and editors. Portfolio totals cover all projects visible to the signed-in user. The list searches English and French titles and venue names and filters by publication status, category, series, and featured status. List and grid share the same 12-record server pages. Date sorts put undated projects last, and title sort uses English then French fields. The grid loads cover thumbnails as cards enter view and uses a placeholder when a thumbnail is unavailable.
 
-Select **New project** and then **Create draft** to save a draft, even when its fields are incomplete. Open a project from the list, grid, or overview to edit it. Switch between English and French in **Bilingual content** and use **Save changes** to save both languages together. The editor defaults to a single event date. Enable **Multi-day event** to set a separate end date. On save, a draft with no page URL uses its English title, with a numeric suffix if needed. Use **Advanced settings → Page URL** for a custom draft address. Saving a published project updates its public content and preserves its URL. If someone else saved the project first, the editor keeps your inputs and asks you to reopen the project before trying again.
+Select **New project** and then **Create draft** to save a draft, even when its fields are incomplete. Open a project from the list, grid, or overview to edit it. Switch between English and French in **Bilingual content** and use **Save changes** to save both languages together. The editor defaults to a single event date. Enable **Multi-day event** to set a separate end date. On save, a draft with no page URL uses its English title, with a numeric suffix if needed. Use **Advanced settings → Page URL** for a custom draft address. Saving a published project preserves its URL. Public visibility also depends on the status of its event series, if it has one. If someone else saved the project first, the editor keeps your inputs and asks you to reopen the project before trying again.
 
 The editor shows publication readiness. Publishing, archiving, featuring, and deletion are planned for Phase 5.7.
 
 Create or open a saved project and use **Project media** to upload multiple files or attach existing assets from the searchable Media Library picker. Uploads are registered in the library first and then added to the gallery. If attachment fails, use **Retry attachment**. After leaving the page, find the registered asset in the picker.
 
-Choose a cover from the library or set a gallery image as the cover. Drag gallery tiles or use the earlier and later buttons to reorder them. **Clear cover** and **Remove from project** preserve the library asset. Media changes save immediately and take effect on published projects. Project details still use **Save changes**.
+Choose a cover from the library or set a gallery image as the cover. Drag gallery tiles or use the earlier and later buttons to reorder them. **Clear cover** and **Remove from project** preserve the library asset. Media changes save immediately. Their public visibility follows the project and event series. Project details still use **Save changes**.
 
 Run `npm test -- --grep 'Projects|Project editor|Project media'` from `admin/` for the listing and editor checks against local Supabase.
+
+### Categories and event series
+
+Use **Categories** to add English and French names and choose a display order. Lower numbers appear first. A new category gets a page URL from its name, while renaming keeps the saved URL. The list shows how many projects use each category.
+
+Use **Event series** to search both languages, filter by status, and open or create a series. New series start as drafts and can be incomplete. Edit the two languages under **Bilingual content** and use **Save changes**. Open **Advanced settings** to see the page URL. Draft series can change it.
+
+A saved series lists its editions newest first by event date. **New project** opens the project editor with the series selected. **Associate existing project** adds a standalone project. To move an existing edition, open its project editor, choose the new series, and confirm the change before saving. A published project linked to a draft or archived series stays hidden from the public.
+
+Only active administrators can delete an unused category or series, after confirmation. If projects still reference it, change those associations in the project editor first. The database blocks deletion while any reference remains.
 
 ### Media library
 

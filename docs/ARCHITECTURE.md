@@ -44,6 +44,8 @@ All six content tables use row-level security. Supabase's authenticated database
 
 Inactive staff have ordinary signed-in permissions. The private schema is outside the Data API. Its membership helper resolves only the caller's active role and uses a fixed empty search path. Execution is granted to the authenticated role for policy evaluation, while the schema grants no client usage. Membership management and the first-admin bootstrap have separate privilege boundaries.
 
+Category and series management uses the existing Data API grants and policies. Admin forms use the original `updated_at` on edits and deletes to detect concurrent changes. The series picker updates a project only when its original edit timestamp still matches and its series is still empty. The project editor handles explicit reassignment. Foreign keys enforce the restriction on deleting categories and series with associated projects.
+
 ## Media storage and delivery
 
 BOUPROD uses the private `bouprod-media` bucket, created by the [Storage migration](../supabase/migrations/20261204074243_secure_media_storage.sql). The bucket limit is 24 MiB per object. It accepts JPEG, PNG, WebP, MP4, and WebM MIME types. The admin prepares supported photographs locally before upload. TIFF, non-iPhone RAW, and MOV remain outside the current ingest workflow. Direct SVG upload needs a sanitization and delivery design. YouTube records use a provider ID and have no Storage object.
