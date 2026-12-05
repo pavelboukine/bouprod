@@ -89,7 +89,7 @@ test.afterAll(async () => {
   sql(`begin;
     delete from projects where slug like '${fixture}-%';
     delete from event_series where slug = '${fixture}';
-    delete from categories where slug = '${fixture}';
+    delete from categories where slug in ('${fixture}', '${fixture}-gallery');
     delete from media_assets where storage_bucket = '${mediaBucket}'
       and object_path in ('${[...paths].join("','")}');
     commit;`)
@@ -475,5 +475,182 @@ test('An in-flight TUS upload loses access when its editor membership is revoked
     expect((await administrator.from('media_assets').select('id', { count: 'exact', head: true }).eq('original_filename', name)).count).toBe(0)
   } finally {
     sql(`update team_members set is_active=true where user_id=(select id from auth.users where email='${email}');`)
+  }
+})
+
+test('Project media uploads, retries attachment, manages shared gallery assets and loads cover thumbnails', async ({ page }) => {
+  test.setTimeout(60_000)
+  const project = randomUUID()
+  const sharedProject = randomUUID()
+  const basename = `${fixture}-project-media`
+  const imageName = `${basename}.png`
+  const videoName = `${basename}.webm`
+  const reuseName = `${basename}-reuse.png`
+  const reuseId = randomUUID()
+  const reusePath = newPath()
+  sql(`
+    insert into projects(id,slug,title_en) values
+      ('${project}','${fixture}-gallery','${fixture} gallery'),
+      ('${sharedProject}','${fixture}-shared','${fixture} shared');
+    insert into media_assets(id,media_type,storage_bucket,object_path,original_filename,file_size_bytes)
+      values ('${reuseId}','image','${mediaBucket}','${reusePath}','${reuseName}',10);
+    insert into project_media(project_id,media_asset_id,placement) values ('${sharedProject}','${reuseId}','gallery');
+  `)
+  await openLibrary(page, 'editor')
+  await page.goto(`/projects/${project}`)
+  await expect(page.getByRole('heading', { name: 'Project media' })).toBeVisible()
+  await page.getByLabel('Venue', { exact: true }).fill('Unsaved venue')
+  let uploads = 0
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith(`/storage/v1/object/${mediaBucket}/`)) uploads++
+  })
+  const rpc = '**/rest/v1/rpc/save_project_media'
+  let releaseAttachment!: () => void
+  const holdAttachment = new Promise<void>(resolve => { releaseAttachment = resolve })
+  await page.route(rpc, async route => {
+    await holdAttachment
+    await route.fulfill({ status: 400, json: { code: '23514' } })
+  }, { times: 1 })
+  const image = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 900
+    canvas.height = 600
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#255b90'
+    context.fillRect(0, 0, 900, 600)
+    return canvas.toDataURL().split(',')[1]
+  }), 'base64')
+  const video = Buffer.from([26, 69, 223, 163, 0, 0, 0, 0])
+  await page.getByLabel('Choose media files').setInputFiles([
+    { name: imageName, mimeType: 'image/png', buffer: image },
+    { name: videoName, mimeType: 'video/webm', buffer: video },
+  ])
+  const row = page.getByRole('list', { name: 'Upload queue' }).getByRole('listitem')
+  try {
+    await expect(row.getByText('Attaching', { exact: true }).first()).toBeVisible()
+    await page.getByRole('link', { name: 'Media library', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Leave during media work?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Stay here' }).click()
+    await expect(page.getByLabel('Venue', { exact: true })).toHaveValue('Unsaved venue')
+  } finally {
+    releaseAttachment()
+  }
+  await expect(page.getByText('1 complete, 1 failed.')).toBeVisible()
+  const saved = await editor.from('media_assets').select('id,original_filename,thumbnail_object_path').in('original_filename', [imageName, videoName])
+  expect(saved.error).toBeNull()
+  expect(saved.data).toHaveLength(2)
+  const originalUploads = uploads
+  await row.getByRole('button', { name: /Retry attachment/ }).click()
+  await expect(page.getByText('2 complete, 0 failed.')).toBeVisible()
+  expect(uploads).toBe(originalUploads)
+  await expect(page.getByLabel('Venue', { exact: true })).toHaveValue('Unsaved venue')
+
+  const gallery = page.getByRole('list', { name: 'Project gallery' })
+  const cover = page.getByRole('list', { name: 'Current cover' })
+  await expect(gallery.getByRole('listitem')).toHaveCount(2)
+  await gallery.getByRole('listitem').filter({ hasText: imageName }).getByRole('button', { name: 'Set as cover' }).click()
+  await expect(cover.getByRole('listitem')).toContainText(imageName)
+  await page.getByRole('button', { name: 'Choose cover image' }).click()
+  let dialog = page.getByRole('dialog')
+  await dialog.getByRole('searchbox').fill(basename)
+  await expect(dialog.getByRole('button', { name: imageName, exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: videoName, exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: reuseName, exact: true }).click()
+  await dialog.getByRole('button', { name: 'Set cover', exact: true }).click()
+  await expect(cover).toContainText(reuseName)
+  await page.getByRole('button', { name: 'Clear cover' }).click()
+  await expect(page.getByText('No cover image')).toBeVisible()
+
+  const extraNames = ['a', 'b'].map(letter => `${basename}-${letter}.png`)
+  sql(`insert into media_assets(media_type,storage_bucket,object_path,original_filename,file_size_bytes) values
+    ('image','${mediaBucket}','${newPath()}','${extraNames[0]}',10),
+    ('image','${mediaBucket}','${newPath()}','${extraNames[1]}',10);`)
+  await page.getByRole('button', { name: 'Select from Media Library' }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByRole('searchbox').fill(basename)
+  await expect(dialog.getByRole('button', { name: imageName, exact: true })).toBeDisabled()
+  await dialog.getByRole('combobox', { name: 'Media type' }).selectOption('videos')
+  await expect(dialog.getByRole('button', { name: videoName, exact: true })).toBeDisabled()
+  await dialog.getByRole('combobox', { name: 'Media type' }).selectOption('image')
+  for (const name of [reuseName, ...extraNames]) await dialog.getByRole('button', { name, exact: true }).click()
+  await dialog.getByRole('button', { name: 'Attach selected (3)' }).click()
+  await expect(gallery.getByRole('listitem')).toHaveCount(5)
+  const firstItem = gallery.getByRole('listitem').first()
+  const firstName = await firstItem.getByRole('button', { name: /^Preview/ }).textContent()
+  await page.route(rpc, route => route.fulfill({ status: 400, json: { code: '23514' } }), { times: 1 })
+  await firstItem.getByRole('button', { name: /later$/ }).click()
+  await expect(page.getByText('Could not save project media. Try again.')).toBeVisible()
+  await expect(firstItem).toContainText(firstName!)
+  await firstItem.getByRole('button', { name: /later$/ }).click()
+  await expect(gallery.getByRole('listitem').nth(1)).toContainText(firstName!)
+  await page.reload()
+  await expect(gallery.getByRole('listitem').nth(1)).toContainText(firstName!)
+
+  await gallery.getByRole('listitem').filter({ hasText: reuseName }).getByRole('button', { name: 'Remove from project' }).click()
+  await expect(gallery.getByRole('listitem')).toHaveCount(4)
+  expect(sql(`select count(*) from project_media where media_asset_id='${reuseId}' and project_id='${sharedProject}';`)).toBe('1')
+  expect(sql(`select count(*) from media_assets where id='${reuseId}';`)).toBe('1')
+
+  await gallery.getByRole('listitem').filter({ hasText: imageName }).getByRole('button', { name: 'Set as cover' }).click()
+  await expect(cover).toContainText(imageName)
+  for (const [width, height] of [[1440, 1000], [850, 1000], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    const section = page.getByRole('region', { name: 'Project media', exact: true })
+    await section.scrollIntoViewIfNeeded()
+    expect(await section.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+    if (process.env.BOUPROD_GALLERY_SCREENSHOTS) {
+      await section.screenshot({ path: `${process.env.BOUPROD_GALLERY_SCREENSHOTS}/gallery-${width}.png` })
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const thumbnailPath = saved.data!.find(asset => asset.original_filename === imageName)!.thumbnail_object_path!
+  let signed = 0
+  await page.route(`**/storage/v1/object/sign/${mediaBucket}/${thumbnailPath}**`, route => {
+    if (route.request().method() === 'POST') signed++
+    return route.continue()
+  })
+  await page.route(`**/storage/v1/object/sign/${mediaBucket}/${thumbnailPath}?token=*`, route =>
+    route.fulfill({ status: 403, headers: { 'cache-control': 'no-store' }, json: { message: 'Signed URL expired' } }), { times: 1 })
+  await page.goto('/projects')
+  await page.getByRole('searchbox', { name: 'Search projects' }).fill(fixture)
+  await expect(page.getByRole('status').filter({ hasText: '1–2 of 2 projects' })).toBeVisible()
+  await page.getByRole('button', { name: 'Grid view' }).click()
+  const tile = page.getByRole('list', { name: 'Project cards' }).getByRole('listitem').filter({ hasText: `${fixture} gallery` })
+  const thumb = tile.locator('img')
+  await expect(thumb).toHaveAttribute('src', new RegExp(thumbnailPath.replaceAll('.', '\\.')))
+  await expect.poll(() => thumb.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(640)
+  expect(signed).toBe(2)
+})
+
+test('Concurrent project-media saves serialize and expose associations only through visible projects', async () => {
+  const project = randomUUID()
+  const category = randomUUID()
+  const assets = [randomUUID(), randomUUID()]
+  const cover = assets[0]
+  const imagePath = await put(editor)
+  const privatePath = await put(editor)
+  sql(`
+    insert into categories (id,slug,name_en,name_fr) values ('${category}','${fixture}-gallery','Gallery','Galerie');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,status,category_id)
+      values ('${project}','${fixture}-race','Gallery','Galerie','Gallery','Galerie','published','${category}');
+    insert into media_assets(id,media_type,storage_bucket,object_path,original_filename,file_size_bytes) values
+      ('${cover}','image','${mediaBucket}','${imagePath}','race-public.png',10),
+      ('${assets[1]}','image','${mediaBucket}','${privatePath}','race-private.png',10);
+  `)
+  try {
+    const request = { target_project: project, expected_gallery: [], gallery: [cover], cover }
+    for (const client of [anonymous, nonmember, inactive]) {
+      expect((await client.rpc('save_project_media', request)).error).toBeTruthy()
+    }
+    const results = await Promise.all([editor.rpc('save_project_media', request), administrator.rpc('save_project_media', request)])
+    expect(results.filter(response => !response.error)).toHaveLength(1)
+    expect(results.find(response => response.error)?.error?.code).toBe('40001')
+    expect((await anonymous.storage.from(mediaBucket).createSignedUrl(imagePath, 120)).error).toBeNull()
+    expect((await anonymous.storage.from(mediaBucket).createSignedUrl(privatePath, 120)).error).toBeTruthy()
+    expect((await editor.rpc('save_project_media', { target_project: project, expected_gallery: [cover], expected_cover: cover, gallery: [] })).error).toBeNull()
+    expect((await anonymous.storage.from(mediaBucket).createSignedUrl(imagePath, 120)).error).toBeTruthy()
+    expect((await editor.storage.from(mediaBucket).download(imagePath)).error).toBeNull()
+  } finally {
+    sql(`delete from projects where id='${project}'; delete from categories where id='${category}';`)
   }
 })

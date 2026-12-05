@@ -125,6 +125,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "images": number,"stored_bytes": number,"total": number,"videos": number
             }[]
+                           },
+"save_project_media":
+{ Args: { "cover"?: string,"expected_cover"?: string,"expected_gallery": (string)[],"gallery": (string)[],"target_project": string }; Returns: undefined
                            }
           }
           Enums: {

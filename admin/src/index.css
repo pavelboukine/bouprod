@@ -330,3 +330,21 @@ body { margin: 0; min-width: 320px; }
 .media-metadata { display: grid; gap: 0.65rem; font-size: 0.85rem; }
 .media-metadata textarea, .media-metadata input { border: 1px solid var(--input); background: var(--background); padding: 0.45rem; border-radius: 0.4rem; }
 .media-metadata button { justify-self: start; }
+
+.project-media-panel { margin-top: 1rem; }
+.project-media-panel h2 { font-size: 1.05rem; font-weight: 650; }
+.project-media-panel h3 { font-size: 0.95rem; font-weight: 650; }
+.project-media-panel section > .muted, .gallery-group > .muted { margin-top: 0.45rem; font-size: 0.85rem; }
+.gallery-group { margin-block: 1rem; }
+.gallery-group > .project-grid { margin-top: 0.65rem; }
+.gallery-group > .project-grid > li:only-child { width: 100%; max-width: 20rem; }
+.project-tile .media-preview img { object-fit: cover; }
+.gallery-tile, .picker-asset { min-width: 0; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--card); }
+.picker-asset { display: block; width: 100%; overflow: hidden; text-align: left; }
+.picker-asset > span, .picker-asset > small { display: block; padding: 0.35rem 0.65rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.picker-asset > small { color: var(--muted-foreground); }
+.picker-asset[aria-pressed="true"] { outline: 2px solid var(--ring); outline-offset: -2px; }
+.picker-asset:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.gallery-tile-actions { padding: 0.55rem; display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+.media-details.gallery-picker { max-width: min(100vw, 56rem) !important; }
+.gallery-picker .project-controls { padding: 0.65rem; }

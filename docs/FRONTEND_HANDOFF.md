@@ -19,9 +19,11 @@ In the first example, remove the featured filter for the full portfolio. Replace
 
 ```text
 GET /rest/v1/projects?select=slug,title_en,title_fr,event_date,category:categories(slug,name_en,name_fr)&is_featured=eq.true&order=display_order.asc,slug.asc&limit=12
-GET /rest/v1/projects?slug=eq.example-project&select=slug,title_en,title_fr,description_en,description_fr,project_media(placement,display_order,media_assets(media_type,provider,external_id,alt_text_en,alt_text_fr,credits))&project_media.order=display_order.asc,media_asset_id.asc
+GET /rest/v1/projects?slug=eq.example-project&select=slug,title_en,title_fr,description_en,description_fr,cover:project_media(media_assets(media_type,storage_bucket,object_path,thumbnail_object_path,provider,external_id,alt_text_en,alt_text_fr,credits)),gallery:project_media(display_order,media_assets(media_type,storage_bucket,object_path,thumbnail_object_path,provider,external_id,alt_text_en,alt_text_fr,credits))&cover.placement=eq.cover&gallery.placement=eq.gallery&gallery.order=display_order.asc,media_asset_id.asc
 GET /rest/v1/event_series?slug=eq.snowy-apres&select=slug,title_en,title_fr,description_en,description_fr,projects(slug,title_en,title_fr,event_date)&projects.order=display_order.asc,slug.asc
 ```
+
+The `cover` array contains zero or one association. Render the `gallery` array in returned order. The same asset can appear in both arrays. A detached asset remains available to the public when another published project still exposes it.
 
 An absent or hidden project returns an empty result with this list-based query. Use [content model](CONTENT_MODEL.md) for field and relationship details and [project scope](PROJECT_SCOPE.md) for creative direction.
 

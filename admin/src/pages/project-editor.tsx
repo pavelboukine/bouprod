@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import type { Tables, TablesUpdate } from '@/lib/database.types'
 import type { AdminClient } from '@/lib/supabase'
+import { ProjectMedia } from '@/media/project-media'
 import { fetchProjectRelationships } from './project-queries'
 
 const emptyFields = {
@@ -101,12 +102,13 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(location.state?.draftCreated === true ? 'Draft created.' : '')
   const [saving, setSaving] = useState(false)
+  const [mediaActive, setMediaActive] = useState(false)
   const dirty = fields.some(field => form[field] !== original[field])
   const saveRedirect = useRef(false)
   const pending = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    (dirty || saving) && !saveRedirect.current && currentLocation.pathname !== nextLocation.pathname,
+    (dirty || saving || mediaActive) && !saveRedirect.current && currentLocation.pathname !== nextLocation.pathname,
   )
 
   useEffect(() => {
@@ -116,7 +118,7 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
   }, [blocker.state])
 
   useBeforeUnload(event => {
-    if (dirty || saving) { event.preventDefault(); event.returnValue = '' }
+    if (dirty || saving || mediaActive) { event.preventDefault(); event.returnValue = '' }
   })
 
   function change(field: Field, value: string) {
@@ -311,7 +313,6 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
               </label>
             </details>
           </CardContent></Card>
-          <Card><CardContent><h2>Media</h2><p className="muted">Cover images and galleries are planned.</p></CardContent></Card>
           <Card><CardContent><h2>Publishing readiness</h2>
             <ul className="editor-checklist">
               {requirements.map(({ label, met }) => <li key={label}>{met ? <Check size={16} /> : <Circle size={16} />}<span className="sr-only">{met ? 'Complete: ' : 'Needed: '}</span>{label}</li>)}
@@ -319,12 +320,16 @@ function EditorForm({ client, project, relationships }: { client: AdminClient; p
           </CardContent></Card>
         </fieldset>
       </form>
+      {record ? <ProjectMedia client={client} projectId={record.id} published={status === 'published'} onActivityChange={setMediaActive} /> :
+        <Card className="project-media-panel"><CardContent><h2>Project media</h2>
+          <p className="muted">Create the draft to add a cover or gallery.</p>
+        </CardContent></Card>}
       <dialog ref={dialog} className="editor-dialog" aria-labelledby="unsaved-title" onCancel={event => {
         event.preventDefault()
         if (blocker.state === 'blocked') blocker.reset()
       }}>
-        <h2 id="unsaved-title">{saving ? 'Save in progress' : 'Discard unsaved changes?'}</h2>
-        <p className="muted">{saving ? 'Wait for the save to finish before leaving.' : 'Changes since your last save will be lost.'}</p>
+        <h2 id="unsaved-title">{saving ? 'Save in progress' : mediaActive ? 'Leave during media work?' : 'Discard unsaved changes?'}</h2>
+        <p className="muted">{saving ? 'Wait for the save to finish before leaving.' : mediaActive ? 'Leaving can interrupt media work and discard unsaved project details.' : 'Changes since your last save will be lost.'}</p>
         <div className="editor-actions">
           <Button variant="outline" onClick={() => { if (blocker.state === 'blocked') blocker.reset() }}>Stay here</Button>
           {!saving && <Button variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>Discard and leave</Button>}

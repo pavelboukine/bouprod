@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import type { AdminClient } from '@/lib/supabase'
+import { AssetPreview } from '@/media/asset-preview'
 import { fetchProjectOptions, fetchProjects, initialFilters, pageSize, statuses } from './project-queries'
 import type { Project } from './project-queries'
 
@@ -37,15 +38,19 @@ function ProjectUpdated({ project }: { project: Project }) {
   return <time dateTime={project.updated_at}>{timestamp.format(new Date(project.updated_at))}</time>
 }
 
-function ProjectResults({ rows, grid }: { rows: Project[]; grid: boolean }) {
+function ProjectResults({ client, rows, grid }: { client: AdminClient; rows: Project[]; grid: boolean }) {
   if (grid) return (
     <ul className="project-grid" aria-label="Project cards">
       {rows.map(project => {
         const [category, series, date, venue] = projectDetails(project)
+        const cover = project.cover[0]?.media_assets
         return (
           <li key={project.id}>
             <Card className="project-tile">
-              <div className="project-cover" aria-hidden="true"><Image size={24} /></div>
+              <div aria-hidden="true">
+                {cover ? <AssetPreview key={cover.id} client={client} asset={cover} thumbnailOnly /> :
+                  <div className="project-cover"><Image size={24} /></div>}
+              </div>
               <CardContent className="project-tile-content">
                 <h2><Link className="project-title-link" to={`/projects/${project.id}`}>{projectTitle(project)}</Link></h2>
                 <div className="project-badges"><ProjectStatus project={project} />{project.is_featured && <Badge variant="secondary">Featured</Badge>}</div>
@@ -203,7 +208,7 @@ export default function Projects({ client }: { client: AdminClient }) {
         </div>}
         {!loading && !queryFailed && data && (data.rows.length ? (
           <>
-            <ProjectResults rows={data.rows} grid={grid} />
+            <ProjectResults client={client} rows={data.rows} grid={grid} />
             {data.count > pageSize && <nav className="project-pagination" aria-label="Project pages">
               <Button variant="outline" disabled={!filters.page} onClick={() => setFilters(current => ({ ...current, page: current.page - 1 }))}><ChevronLeft /> Previous</Button>
               <span>Page {filters.page + 1} of {Math.ceil(data.count / pageSize)}</span>

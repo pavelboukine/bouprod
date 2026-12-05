@@ -5,6 +5,7 @@ import { isVideoFile } from '@/lib/image-preparation'
 import { Button } from '@/components/ui/button'
 import { createMediaTransfer, TransferError } from '@/lib/media-transfer'
 import type { TransferUpdate } from '@/lib/media-transfer'
+import type { Tables } from '@/lib/database.types'
 import type { AdminClient } from '@/lib/supabase'
 import { fileSize } from './media-details'
 
@@ -13,24 +14,28 @@ type QueueRow = {
   name: string
   sourceBytes: number
   photo: boolean
-  stage: TransferUpdate['stage'] | 'Pending' | 'Complete' | 'Failed'
+  stage: TransferUpdate['stage'] | 'Pending' | 'Attaching' | 'Complete' | 'Failed'
   storedBytes?: number
   progress?: number
   error?: string
   retryable?: boolean
+  attachmentFailed?: boolean
 }
 
-export function UploadQueue({ client, onUploaded }: { client: AdminClient; onUploaded: () => void }) {
+export function UploadQueue({ client, onUploaded, attach, onActivityChange }: {
+  client: AdminClient
+  onUploaded?: () => void
+  attach?: (asset: Tables<'media_assets'>) => Promise<void>
+  onActivityChange?: (active: boolean) => void
+}) {
   const [rows, setRows] = useState<QueueRow[]>([])
-  const operations = useRef(new Map<string, { fingerprint: string; transfer: ReturnType<typeof createMediaTransfer> }>())
+  const operations = useRef(new Map<string, { fingerprint: string; transfer: ReturnType<typeof createMediaTransfer>; asset?: Tables<'media_assets'> }>())
   const currentJobs = useRef(new Set<string>())
   const pending = useRef<string[]>([])
   const running = useRef(0)
   const mounted = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const active = rows.some(row => row.stage !== 'Complete' && row.stage !== 'Failed')
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => active && currentLocation.pathname !== nextLocation.pathname)
 
   useEffect(() => {
     mounted.current = true
@@ -44,14 +49,9 @@ export function UploadQueue({ client, onUploaded }: { client: AdminClient; onUpl
   }, [])
 
   useEffect(() => {
-    const element = dialog.current
-    if (blocker.state === 'blocked' && element && !element.open) element.showModal()
-    else if (blocker.state !== 'blocked' && element?.open) element.close()
-  }, [blocker.state])
-
-  useBeforeUnload(event => {
-    if (active) { event.preventDefault(); event.returnValue = '' }
-  })
+    onActivityChange?.(active)
+    return () => onActivityChange?.(false)
+  }, [active, onActivityChange])
 
   function update(id: string, patch: Partial<QueueRow>) {
     if (mounted.current) setRows(current => current.map(row => row.id === id ? { ...row, ...patch } : row))
@@ -60,23 +60,35 @@ export function UploadQueue({ client, onUploaded }: { client: AdminClient; onUpl
   function processQueue() {
     while (running.current < 3 && pending.current.length) {
       const id = pending.current.shift()
-      if (!id) return
+      if (id === undefined) return
       const operation = operations.current.get(id)
       if (!operation) continue
       currentJobs.current.add(id)
       running.current++
-      void operation.transfer.run(updateInfo => update(id, { progress: undefined, ...updateInfo })).then(
+      const complete = async () => {
+        if (!operation) return
+        operation.asset ??= await operation.transfer.run(updateInfo => update(id, { progress: undefined, ...updateInfo }))
+        if (attach && mounted.current) {
+          update(id, { stage: 'Attaching', progress: undefined })
+          try {
+            await attach(operation.asset)
+          } catch {
+            throw new TransferError('Saved in the Media Library. Retry to attach it to this project.', true)
+          }
+        }
+      }
+      void complete().then(
         () => {
           operations.current.delete(id)
           if (!mounted.current) return
           update(id, { stage: 'Complete', progress: undefined })
-          onUploaded()
+          onUploaded?.()
         },
         error => {
           const retryable = error instanceof TransferError && error.retryable
           if (!retryable) operations.current.delete(id)
           update(id, {
-            stage: 'Failed', progress: undefined, retryable,
+            stage: 'Failed', progress: undefined, retryable, attachmentFailed: Boolean(attach && operation.asset),
             error: error instanceof Error ? error.message : 'The upload failed.',
           })
         },
@@ -136,10 +148,28 @@ export function UploadQueue({ client, onUploaded }: { client: AdminClient; onUpl
           <div><strong>{row.name}</strong><p className="muted">Original {fileSize(row.sourceBytes)}{row.storedBytes !== undefined && ` · ${row.photo ? 'Optimized' : 'Stored'} ${fileSize(row.storedBytes)}`}</p></div>
           <div><span>{row.stage}</span>{row.progress !== undefined && <progress max={100} value={row.progress} aria-label={`Upload progress for ${row.name}`} />}
             {row.error && <p className="form-error">{row.error}</p>}</div>
-          {row.retryable && <Button variant="outline" size="sm" onClick={() => retry(row.id)}>Retry<span className="sr-only"> {row.name}</span></Button>}
+          {row.retryable && <Button variant="outline" size="sm" onClick={() => retry(row.id)}>{row.attachmentFailed ? 'Retry attachment' : 'Retry'}<span className="sr-only"> {row.name}</span></Button>}
         </li>)}
       </ul>
     </div>}
+    {!onActivityChange && <UploadNavigationGuard active={active} />}
+  </section>
+}
+
+function UploadNavigationGuard({ active }: { active: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => active && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    const element = dialog.current
+    if (blocker.state === 'blocked' && element && !element.open) element.showModal()
+    else if (blocker.state !== 'blocked' && element?.open) element.close()
+  }, [blocker.state])
+
+  useBeforeUnload(event => {
+    if (active) { event.preventDefault(); event.returnValue = '' }
+  })
+
+  return (
     <dialog ref={dialog} className="editor-dialog" aria-labelledby="media-leave" onCancel={event => {
       event.preventDefault()
       if (blocker.state === 'blocked') blocker.reset()
@@ -151,5 +181,5 @@ export function UploadQueue({ client, onUploaded }: { client: AdminClient; onUpl
         <Button variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>Leave page</Button>
       </div>
     </dialog>
-  </section>
+  )
 }

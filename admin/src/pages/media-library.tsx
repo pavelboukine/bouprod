@@ -9,10 +9,10 @@ import type { AdminClient } from '@/lib/supabase'
 import { AssetPreview } from '@/media/asset-preview'
 import { fileSize, MediaDetails } from '@/media/media-details'
 import { UploadQueue } from '@/media/upload-queue'
+import { mediaPageSize as pageSize, mediaPageQuery } from '@/media/media-queries'
 
 type Asset = Tables<'media_assets'>
 type Stats = { total: number; images: number; videos: number; stored_bytes: number }
-const pageSize = 12
 
 export default function MediaLibrary({ client }: { client: AdminClient }) {
   const [search, setSearch] = useState('')
@@ -46,13 +46,7 @@ export default function MediaLibrary({ client }: { client: AdminClient }) {
   useEffect(() => {
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
-    const request = client.from('media_assets').select('*', { count: 'exact' })
-    if (query.search) request.filter('original_filename', 'imatch', query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    if (query.kind) request.eq('media_type', query.kind)
-    if (query.sort === 'filename') request.order('original_filename', { nullsFirst: false })
-    else request.order('created_at', { ascending: query.sort === 'oldest' })
-    const first = query.page * pageSize
-    void request.order('id').range(first, first + pageSize - 1).abortSignal(signal).then(result => {
+    void mediaPageQuery(client, query).abortSignal(signal).then(result => {
       if (controller.signal.aborted) return
       if (result.status === 416 && query.page) {
         setQuery(current => ({ ...current, page: 0 }))

@@ -7,9 +7,9 @@ export const initialFilters = { search: '', status: '', category: '', series: ''
 
 function projectQuery(client: AdminClient) {
   return client.from('projects').select(
-    'id,title_en,title_fr,event_date,venue,status,is_featured,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr)',
+    'id,title_en,title_fr,event_date,venue,status,is_featured,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr),cover:project_media(media_assets(id,media_type,storage_bucket,object_path,thumbnail_object_path,alt_text_en))',
     { count: 'exact' },
-  )
+  ).eq('cover.placement', 'cover')
 }
 
 export type Project = QueryData<ReturnType<typeof projectQuery>>[number]

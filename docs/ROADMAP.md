@@ -13,6 +13,7 @@
 | 5.2.1 · Administration UX refinements | Complete. Simplified event dates and page URLs, and fixed grid widths for small and large result sets. Verified responsive layouts in Chrome. |
 | 5.3 · Secure media storage infrastructure | Complete. Added the private bucket, visibility-aware reads, immutable uploads, and retryable metadata registration. Verified against the local Storage API. |
 | 5.4 · Media Library and bulk uploads | Complete. Added the staff library, resilient upload queue, editable descriptive metadata, and local photo preparation. Verified real iPhone DNG and HEIC files, browser layouts, and local Storage policies. Broader HEIC browser support and hosted signed URL limits remain open. |
+| 5.5 · Project galleries and cover images | Complete. Added direct project uploads, reusable asset selection, atomic cover and gallery saves, and lazy cover thumbnails. Verified local access, visibility, concurrent edits, recovery, and responsive layouts. |
 | 6 · Additional content and inquiry management | Add supporting content workflows and implement inquiry submission, storage, email notification, and dashboard review. |
 | 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |
 | 8 · Frontend handoff and collaboration | Deliver verified examples and integration guidance to Matia. Resolve contract gaps with the public frontend. |

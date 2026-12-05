@@ -4,20 +4,21 @@ import type { Tables } from '@/lib/database.types'
 import { getMediaUrl } from '@/lib/media-delivery'
 import type { AdminClient } from '@/lib/supabase'
 
-type Asset = Tables<'media_assets'>
+type Asset = Pick<Tables<'media_assets'>, 'media_type' | 'storage_bucket' | 'object_path' | 'thumbnail_object_path' | 'alt_text_en'>
 
-export function AssetPreview({ client, asset, detail = false }: { client: AdminClient; asset: Asset; detail?: boolean }) {
+export function AssetPreview({ client, asset, detail = false, thumbnailOnly = false }: { client: AdminClient; asset: Asset; detail?: boolean; thumbnailOnly?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(detail)
   const [attempt, setAttempt] = useState(0)
-  const [signed, setSigned] = useState<{ url: string; expiresAt: number } | null>(null)
+  const [signed, setSigned] = useState<{ url: string; expiresAt: number; attempt: number } | null>(null)
   const [failed, setFailed] = useState(false)
   const videoPosition = useRef<{ time: number; resume: boolean } | null>(null)
   const retried = useRef(false)
   const renewing = useRef(false)
   const image = asset.media_type === 'image'
   const video = detail && asset.media_type === 'video'
-  const path = image && !detail ? asset.thumbnail_object_path ?? asset.object_path : asset.object_path
+  const path = thumbnailOnly ? asset.thumbnail_object_path :
+    image && !detail ? asset.thumbnail_object_path ?? asset.object_path : asset.object_path
   const bucket = asset.storage_bucket
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export function AssetPreview({ client, asset, detail = false }: { client: AdminC
     if (!visible || !path || (!image && !video)) return
     let active = true
     void getMediaUrl(client, { storage_bucket: bucket, object_path: path }).then(
-      value => { if (active) { renewing.current = false; setSigned(value); setFailed(false) } },
+      value => { if (active) { renewing.current = false; setSigned({ ...value, attempt }); setFailed(false) } },
       () => { if (active) { renewing.current = false; setSigned(null); setFailed(true) } },
     )
     return () => { active = false }
@@ -55,7 +56,7 @@ export function AssetPreview({ client, asset, detail = false }: { client: AdminC
   return (
     <div ref={root} className={detail ? 'media-preview detail' : 'project-cover media-preview'}>
       {image && signed && !failed ? (
-        <img src={signed.url} alt={detail ? asset.alt_text_en ?? '' : ''} loading={detail ? 'eager' : 'lazy'}
+        <img key={signed.attempt} src={signed.url} alt={detail ? asset.alt_text_en ?? '' : ''} loading={detail ? 'eager' : 'lazy'}
           onError={() => renew()} onLoad={() => { retried.current = false }} />
       ) : video && signed && !failed ? (
         <video src={signed.url} controls preload="metadata" aria-label="Video preview"
