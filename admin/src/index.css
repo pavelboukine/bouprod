@@ -420,3 +420,13 @@ body { margin: 0; min-width: 320px; }
 @media (max-width: 700px) {
   .organization-links li { grid-template-columns: minmax(0, 1fr); }
 }
+
+.testimonial-list { display: grid; gap: 0.55rem; max-width: 56rem; }
+.testimonial-list [data-slot="card"] { padding-block: 0.85rem; }
+.testimonial-row { display: grid; gap: 0.45rem; overflow-wrap: anywhere; }
+.testimonial-row h2, .testimonial-order-row .project-title-link { font-weight: 650; }
+.testimonial-row .project-badges, .testimonial-order-row .project-badges { flex-wrap: wrap; }
+.testimonial-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.testimonial-results-count { margin-bottom: 0.65rem; }
+.testimonial-order-row { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; overflow-wrap: anywhere; }
+.testimonial-order-row .project-badges { margin-top: 0.3rem; }

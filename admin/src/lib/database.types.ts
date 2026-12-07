@@ -158,10 +158,62 @@ isOneToOne: false
                   Relationships: [
 
                   ]
+                },"testimonials": {
+                  Row: {
+                    "created_at": string,"display_name": string | null,"display_order": number,"id": string,"is_featured": boolean,"organization_id": string | null,"original_language": string | null,"permission_to_publish": boolean,"placement": string,"project_id": string | null,"published_at": string | null,"quote_en": string | null,"quote_fr": string | null,"status": string,"subtitle_en": string | null,"subtitle_fr": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"display_name"?: string | null,"display_order"?: number,"id"?: string,"is_featured"?: boolean,"organization_id"?: string | null,"original_language"?: string | null,"permission_to_publish"?: boolean,"placement"?: string,"project_id"?: string | null,"published_at"?: string | null,"quote_en"?: string | null,"quote_fr"?: string | null,"status"?: string,"subtitle_en"?: string | null,"subtitle_fr"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"display_name"?: string | null,"display_order"?: number,"id"?: string,"is_featured"?: boolean,"organization_id"?: string | null,"original_language"?: string | null,"permission_to_publish"?: boolean,"placement"?: string,"project_id"?: string | null,"published_at"?: string | null,"quote_en"?: string | null,"quote_fr"?: string | null,"status"?: string,"subtitle_en"?: string | null,"subtitle_fr"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "testimonials_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "testimonials_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
-            [_ in never]: never
+            "public_testimonials": {
+                  Row: {
+                    "display_name": string | null,"display_order": number,"id": string,"is_featured": boolean,"organization_id": string | null,"original_language": string | null,"placement": string,"project_id": string | null,"quote_en": string | null,"quote_fr": string | null,"subtitle_en": string | null,"subtitle_fr": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "display_name"?: string | null,"display_order"?: number | null,"id"?: string | null,"is_featured"?: boolean | null,"organization_id"?: string | null,"original_language"?: string | null,"placement"?: string | null,"project_id"?: string | null,"quote_en"?: string | null,"quote_fr"?: string | null,"subtitle_en"?: string | null,"subtitle_fr"?: string | null
+                         }
+                        Update: {
+                           "display_name"?: string | null,"display_order"?: number | null,"id"?: string | null,"is_featured"?: boolean | null,"organization_id"?: string | null,"original_language"?: string | null,"placement"?: string | null,"project_id"?: string | null,"quote_en"?: string | null,"quote_fr"?: string | null,"subtitle_en"?: string | null,"subtitle_fr"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "testimonials_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "testimonials_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "admin_membership_role":
@@ -183,6 +235,9 @@ isOneToOne: false
                            },
 "save_project_organizations":
 { Args: { "desired_links": Json,"expected_links": Json,"target_project": string }; Returns: undefined
+                           },
+"save_testimonial_order":
+{ Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
                            },
 "set_event_series_publication":
 { Args: { "expected_published_editions": number,"expected_updated_at": string,"next_status": string,"target_series": string }; Returns: {

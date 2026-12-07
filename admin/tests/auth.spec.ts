@@ -970,3 +970,245 @@ test('Organization routes require active staff membership', async ({ page }) => 
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
   }
 })
+
+test('Testimonial routes deny unauthenticated and nonstaff access', async ({ page }) => {
+  await page.goto('/testimonials/new')
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await login(page, users.nonmember.email)
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  for (const path of ['/testimonials', '/testimonials/new', '/testimonials/order']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  }
+})
+
+test('Testimonial editor saves incomplete drafts, preserves original wording and controls publication', async ({ page }) => {
+  test.setTimeout(60_000)
+  const marker = 'Testimonial fixture ' + randomUUID().slice(0, 10)
+  const originalQuote = '  Formulation originale [' + marker + ']\nDeuxième ligne.  '
+  let id = ''
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Testimonials', exact: true }).click()
+    await page.getByRole('link', { name: 'New testimonial' }).click()
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Untitled testimonial' })).toBeVisible()
+    id = new URL(page.url()).pathname.split('/').at(-1)!
+    expect(id).toMatch(/^[a-f0-9-]{36}$/)
+    const publish = page.getByRole('button', { name: 'Publish testimonial', exact: true })
+    await expect(publish).toBeDisabled()
+    await page.getByLabel('Client display name').fill(marker)
+    await page.getByLabel('Original language', { exact: true }).selectOption('fr')
+    await page.getByLabel('Website placement', { exact: true }).selectOption('weddings')
+    await page.getByLabel('English subtitle').fill('Translated subtitle')
+    await page.getByLabel('English testimonial', { exact: true }).fill('English translation')
+    await expect(page.getByText('Translation', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await page.getByLabel('French subtitle').fill('Sous-titre')
+    await page.getByLabel('French testimonial', { exact: true }).fill(originalQuote)
+    await expect(page.getByText('Original wording', { exact: true })).toBeVisible()
+    await page.getByLabel('Include on the homepage').check()
+    await page.locator('main').getByRole('link', { name: 'Testimonials', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Discard unsaved changes?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByLabel('French testimonial', { exact: true })).toHaveValue(originalQuote)
+
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await page.route('**/rest/v1/testimonials?*', route => route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, json: { code: 'XX000' } }) : route.fallback(), { times: 1 })
+    await save.click()
+    await expect(page.getByRole('alert')).toContainText('Could not save')
+    await expect(page.getByLabel('French testimonial', { exact: true })).toHaveValue(originalQuote)
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    await expect(publish).toBeDisabled()
+    expect(sql(`select original_language || '|' || is_featured || '|' || status from testimonials where id='${id}';`)).toBe('fr|true|draft')
+    expect(sql(`select quote_fr = E'  Formulation originale [${marker}]\\nDeuxième ligne.  ' from testimonials where id='${id}';`)).toBe('t')
+
+    await page.getByRole('checkbox', { name: 'The client gave permission to publish this testimonial' }).check()
+    await expect(publish).toBeDisabled()
+    await expect(page.getByText('Save your changes before changing publication status.')).toBeVisible()
+    await save.click()
+    await publish.click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Testimonial published.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Public', { exact: true })).toBeVisible()
+    if (process.env.BOUPROD_TESTIMONIAL_SCREENSHOTS) {
+      for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_TESTIMONIAL_SCREENSHOTS}/editor-${width}.png` })
+      }
+      await page.setViewportSize({ width: 1280, height: 900 })
+    }
+    const publishedAt = sql(`select published_at::text from testimonials where id='${id}';`)
+    expect(publishedAt).toBeTruthy()
+    await page.getByRole('button', { name: 'Return to draft' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Testimonial returned to draft.')).toBeVisible()
+    await page.getByRole('button', { name: 'Archive testimonial' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Testimonial archived.')).toBeVisible()
+    expect(sql(`select published_at::text from testimonials where id='${id}';`)).toBe(publishedAt)
+    await expect(page.getByRole('button', { name: 'Delete testimonial' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Republish testimonial' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Testimonial published.', { exact: true })).toBeVisible()
+    expect(sql(`select published_at::text from testimonials where id='${id}';`)).not.toBe(publishedAt)
+
+    await page.getByLabel('Client display name').fill(marker + ' unsaved')
+    sql(`update testimonials set subtitle_en='Concurrent edit' where id='${id}';`)
+    await save.click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(page.getByLabel('Client display name')).toHaveValue(marker + ' unsaved')
+  } finally {
+    if (id) sql(`delete from testimonials where id='${id}';`)
+  }
+})
+
+test('Testimonial visibility follows its links and deletion preserves associated content', async ({ page }) => {
+  test.setTimeout(65_000)
+  page.setDefaultTimeout(10000)
+  const [category, series, project, organization, testimonial] = Array.from({ length: 5 }, () => randomUUID())
+  const marker = 'Linked testimonial ' + testimonial.slice(0, 8)
+  const key = 'testimonial-fixture-' + testimonial
+  const status = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
+  expect(status.API_URL.replace('localhost', '127.0.0.1')).toBe(api)
+  const anonymous = createClient(api, status.PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  const publicTestimonial = () => anonymous.from('public_testimonials').select('id,project_id,organization_id')
+    .eq('id', testimonial).throwOnError()
+  sql(`begin;
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${key}','Test','Essai');
+    insert into event_series(id,slug,title_en,title_fr,description_en,description_fr)
+      values ('${series}','${key}','Series','Série','Copy','Texte');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,status)
+      values ('${project}','${key}','${marker} edition','Édition','Copy','Texte','${category}','${series}','published');
+    insert into organizations(id,name,status,is_featured) values ('${organization}','${marker} organization','draft',true);
+    insert into testimonials(id,display_name,quote_en,quote_fr,original_language,status,permission_to_publish)
+      values ('${testimonial}','${marker}','Fixture copy','Texte','fr','published',true);
+    commit;`)
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.administrator.email)
+    await page.getByRole('link', { name: 'Testimonials', exact: true }).click()
+    await page.goto('/testimonials/' + testimonial)
+    expect((await publicTestimonial()).data).toEqual([{ id: testimonial, project_id: null, organization_id: null }])
+    await page.getByLabel('Project', { exact: true }).selectOption(project)
+    await page.getByLabel('Organization', { exact: true }).selectOption(organization)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Hidden by a linked record', { exact: true })).toBeVisible()
+    expect((await publicTestimonial()).data).toEqual([])
+
+    sql(`update event_series set status='published' where id='${series}';`)
+    expect((await publicTestimonial()).data).toEqual([])
+    sql(`update organizations set status='published' where id='${organization}';`)
+    expect((await publicTestimonial()).data).toEqual([{ id: testimonial, project_id: project, organization_id: organization }])
+    expect((await anonymous.from('testimonials').select('permission_to_publish').eq('id', testimonial)).error?.code).toBe('42501')
+    await page.reload()
+    await expect(page.getByText('Public', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Delete testimonial' })).toHaveCount(0)
+
+    await page.goto('/organizations/' + organization)
+    await page.getByRole('button', { name: 'Delete organization' }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page.getByRole('alert')).toContainText('testimonials reference this organization')
+    await page.getByRole('link', { name: 'View linked testimonials' }).click()
+    await expect(page.getByRole('link', { name: marker, exact: true })).toBeVisible()
+
+    await page.goto('/projects/' + project)
+    await page.getByRole('button', { name: 'Archive project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project archived.')).toBeVisible()
+    expect((await publicTestimonial()).data).toEqual([])
+    await page.getByRole('button', { name: 'Delete project', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page.getByRole('alert')).toContainText('Testimonials reference this project')
+    await page.getByRole('link', { name: 'View linked testimonials' }).click()
+    await page.getByRole('link', { name: marker, exact: true }).click()
+    await expect(page.getByText('Hidden by a linked record', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Archive testimonial' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Testimonial archived.')).toBeVisible()
+    await page.getByRole('button', { name: 'Delete testimonial' }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page).toHaveURL(/\/testimonials$/)
+    expect(sql(`select (select count(*) from projects where id='${project}')
+      + (select count(*) from organizations where id='${organization}');`)).toBe('2')
+  } finally {
+    sql(`delete from testimonials where id='${testimonial}'; delete from projects where id='${project}';
+      delete from event_series where id='${series}'; delete from organizations where id='${organization}';
+      delete from categories where id='${category}';`)
+  }
+})
+
+test('Testimonials filter by quote, placement and homepage and preserve responsive ordering', async ({ page }) => {
+  test.setTimeout(55_000)
+  const ids = Array.from({ length: 3 }, () => randomUUID())
+  const marker = 'Testimonial order ' + ids[0].slice(0, 8)
+  const names = ['one', 'two', 'three'].map(part => marker + ' ' + part)
+  const external = Number(sql('select count(*) from testimonials;'))
+  sql(`insert into testimonials(id,display_name,quote_fr,placement,display_order,is_featured) values
+    ('${ids[0]}','${names[0]}','Texte distinctif ${ids[0].slice(0,8)}','weddings',10,true),
+    ('${ids[1]}','${names[1]}','Texte deux','production',20,false),
+    ('${ids[2]}','${names[2]}','Texte trois','general',30,false);`)
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Testimonials', exact: true }).click()
+    if (external) {
+      // Keep fixture order changes separate from previously curated testimonials.
+      // pgTAP runs the actual ordering transaction against the complete snapshot.
+      await page.route('**/rest/v1/testimonials?**', route => {
+        const url = new URL(route.request().url())
+        if (route.request().method() === 'GET') url.searchParams.set('id', `in.(${ids.join(',')})`)
+        return route.continue({ url: url.toString() })
+      })
+      await page.route('**/rest/v1/rpc/save_testimonial_order', route => {
+        const { desired_order: desired } = route.request().postDataJSON() as { desired_order: string[] }
+        expect(desired.every(id => ids.includes(id))).toBe(true)
+        sql(desired.map((id, index) => `update testimonials set display_order=${index} where id='${id}';`).join('\n'))
+        return route.fulfill({ status: 204 })
+      })
+    }
+    const search = page.getByRole('searchbox', { name: 'Search testimonials' })
+    await search.fill('Texte distinctif ' + ids[0].slice(0, 8))
+    const list = page.getByRole('list', { name: 'Testimonials', exact: true })
+    await expect(list.getByRole('link')).toHaveText([names[0]])
+    await page.getByLabel('Placement', { exact: true }).selectOption('production')
+    await expect(page.getByText('No matching testimonials.')).toBeVisible()
+    await page.getByLabel('Placement', { exact: true }).selectOption('weddings')
+    await page.getByLabel('Featured', { exact: true }).selectOption('no')
+    await expect(page.getByText('No matching testimonials.')).toBeVisible()
+    await page.getByLabel('Featured', { exact: true }).selectOption('yes')
+    await expect(list.getByRole('link')).toHaveText([names[0]])
+    await page.getByLabel('Status', { exact: true }).selectOption('published')
+    await expect(page.getByText('No matching testimonials.')).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('draft')
+
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(list.getByRole('link')).toHaveText([names[0]])
+      expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_TESTIMONIAL_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_TESTIMONIAL_SCREENSHOTS}/testimonials-${width}.png` })
+      }
+    }
+    await page.getByRole('link', { name: 'Arrange testimonials' }).click()
+    const ordered = page.getByRole('list', { name: 'Testimonial order' })
+    await expect(ordered.getByRole('link')).toHaveText(names)
+    await page.route('**/rest/v1/rpc/save_testimonial_order', route =>
+      route.fulfill({ status: 409, json: { code: '40001' } }), { times: 1 })
+    const up = page.getByRole('button', { name: `Move ${names[1]} earlier` })
+    await up.click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(ordered.getByRole('link')).toHaveText(names)
+    await up.click()
+    await expect(ordered.getByRole('link')).toHaveText([names[1], names[0], names[2]])
+    await page.reload()
+    await expect(ordered.getByRole('link')).toHaveText([names[1], names[0], names[2]])
+    expect(sql(`select status from testimonials where id='${ids[0]}';`)).toBe('draft')
+  } finally {
+    sql(`delete from testimonials where id in (${ids.map(id => "'" + id + "'").join(',')});`)
+  }
+})

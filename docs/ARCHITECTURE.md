@@ -56,6 +56,12 @@ Active administrators and editors manage organizations, homepage selection, and 
 
 Public organization metadata requires a published organization and either homepage selection or a visible project association. The relationship policy checks project visibility through existing project RLS and organization publication through a private status-only function. Its fixed search path and boolean result keep the policy dependency acyclic. RLS authorizes the exact logo media row through a visible organization. Storage continues to use its existing bucket, operation, and object-path checks against visible media metadata. There is no new Storage grant.
 
+### Testimonials
+
+Staff edit the RLS-protected `testimonials` table. Publication requires both nonblank quotes, a nonblank approved display name, a selected original language, and a saved permission confirmation. The shared publication trigger records the time of the latest publication. The editor uses an edit timestamp for optimistic concurrency, and the order RPC compares the entire ordered snapshot before assigning positions in one transaction.
+
+Public clients use `public_testimonials`, a projection that omits the confirmation and administrative timestamps. Its owner is the unprivileged `anon` role, so the view uses anonymous RLS for the testimonial and both optional references, even when the caller is signed in. The migration revokes schema creation privileges after the ownership transfer. Authenticated nonmembers and inactive accounts have no staff table rows. Project and organization references are restrictive foreign keys. Only administrators can delete a testimonial after it leaves publication.
+
 ## Media storage and delivery
 
 BOUPROD uses the private `bouprod-media` bucket, created by the [Storage migration](../supabase/migrations/20261204074243_secure_media_storage.sql). The bucket limit is 24 MiB per object. It accepts JPEG, PNG, WebP, MP4, and WebM MIME types. The admin prepares supported photographs locally before upload. TIFF, non-iPhone RAW, and MOV remain outside the current ingest workflow. Direct SVG upload needs a sanitization and delivery design. YouTube records use a provider ID and have no Storage object.

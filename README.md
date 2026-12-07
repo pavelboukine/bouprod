@@ -107,6 +107,14 @@ On a saved project, expand **Partners & Sponsors** to select an organization, ch
 
 Use **Homepage organizations** to add, remove, and order the homepage selection. Staff can prepare the list using draft organizations. A published organization becomes visible when featured or when a publicly visible project links to it. Archived and draft organizations stay private.
 
+### Testimonials
+
+Use **Testimonials** to create a draft from genuine client feedback. Save the approved display name, enter the original quote verbatim, and add the translation in the other language. Select the original language so the public frontend can identify the translation. Subtitles and project or organization links are optional. Keep private contact details and consent records outside the testimonial.
+
+Choose Weddings, Production, or General for the website placement. **Include on the homepage** is independent of placement. **Arrange testimonials** sets the order used by all placements and the homepage. Save both quotes, the display name, the original language, and the permission confirmation before using **Publish testimonial**. If permission is withdrawn, return the testimonial to draft or archive it before clearing the confirmation.
+
+A linked testimonial stays private whenever its project or organization is private. Administrators can delete a draft or archived testimonial without affecting either linked record. To delete a linked project or organization, use **View linked testimonials** and explicitly change or clear the associations first.
+
 ### Media library
 
 Open the [Media library](http://127.0.0.1:5174/media) to drop or choose multiple files, browse assets, preview photos and clips, or edit English and French alternative text and credits. Photos are prepared in the browser before upload. JPEG, PNG, WebP and Apple iPhone DNG are supported on the tested desktop browser path. HEIC/HEIF requires a browser with native decoding, such as recent Safari. Source photos can be up to 100 MiB. Stored variants and direct MP4/WebM clips are limited to 24 MiB each. Leave the page open during transfers and use the individual retry actions for interrupted jobs. Completed assets survive refresh, while the in-progress queue does not.

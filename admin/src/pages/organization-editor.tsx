@@ -165,7 +165,7 @@ function Editor({ client, isAdmin, initial }: { client: AdminClient; isAdmin: bo
         const { count } = await client.from('project_organizations').select('organization_id', { count: 'exact', head: true })
           .eq('organization_id', record.id).abortSignal(AbortSignal.timeout(8000))
         if (count !== null) setReferenced(count)
-        setError('Projects reference this organization. Remove those associations before deleting it.')
+        setError('Projects or testimonials reference this organization. Clear those associations before deleting it.')
       } else if (result.error) setError('Could not delete the organization. Try again.')
       else if (!result.data) setError('This organization changed in another session. Reopen it before deleting.')
       else {
@@ -231,6 +231,7 @@ function Editor({ client, isAdmin, initial }: { client: AdminClient; isAdmin: bo
       <div className="editor-section-heading"><h2>Associated projects</h2>
         {isAdmin && referenced === 0 && <Button variant="outline" disabled={dirty || busy} onClick={() => setDeleting(true)}>Delete organization</Button>}
       </div>
+      {isAdmin && <p className="muted relationship-help"><Link className="text-link" to={`/testimonials?organization=${record.id}`}>View linked testimonials</Link></p>}
       <p className="muted relationship-help">{referenced} {referenced === 1 ? 'project uses' : 'projects use'} this organization.
         {referenced > 0 && ' Remove those associations before deletion.'}</p>
     </CardContent></Card>}

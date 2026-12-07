@@ -220,7 +220,8 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
       const { data, error } = await client.from('projects').delete().eq('id', record.id)
         .eq('updated_at', record.updated_at).neq('status', 'published').select('id')
         .abortSignal(AbortSignal.timeout(10000)).maybeSingle()
-      if (error) setError('Could not delete this project. Try again.')
+      if (error?.code === '23503') setError('Testimonials reference this project. Clear those associations before deleting the project.')
+      else if (error) setError('Could not delete this project. Try again.')
       else if (!data) setError('The project changed or is no longer available. Reopen it before deleting.')
       else {
         saveRedirect.current = true
@@ -460,6 +461,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
       {record && <ProjectOrganizations client={client} projectId={record.id} onActivityChange={setOrganizationsActive} disabled={saving} />}
       {isAdmin && record && <Card className="publication-panel"><CardContent>
         <h2>Permanent deletion</h2>
+        <p className="muted relationship-help"><Link className="text-link" to={`/testimonials?project=${record.id}`}>View linked testimonials</Link></p>
         {status === 'published' ? <p className="muted">Return this project to draft or archive it before deleting.</p> :
           <div className="editor-section-heading"><p className="muted">Deletion removes the project and its media links. Library assets are kept.</p>
             <Button variant="outline" disabled={dirty || saving || mediaActive || organizationsActive} onClick={() => setConfirmDelete(true)}>Delete project</Button></div>}

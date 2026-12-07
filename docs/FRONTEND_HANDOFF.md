@@ -44,6 +44,20 @@ GET /rest/v1/projects?slug=eq.example-edition&select=slug,project_organizations(
 
 The featured list can be empty. A visible project can have an empty `project_organizations` array, while a hidden project or edition returns no project row. The relationship codes are `client`, `sponsor`, `production_partner`, `creative_collaborator`, and `venue_partner`. A missing logo is `null`. Sign the thumbnail path when available, with the full-size path as a fallback. Render logos with containment to preserve transparent padding and proportions. See the delivery rules below.
 
+## Testimonials
+
+Use the anonymous `public_testimonials` endpoint. It returns only effectively public rows. A testimonial with a private linked project, edition, or organization is omitted. An empty result is valid for each placement, the homepage, and any project. The same display order applies to all selections, with ID as a stable tie-breaker.
+
+```text
+GET /rest/v1/public_testimonials?placement=eq.weddings&select=id,display_name,subtitle_en,subtitle_fr,quote_en,quote_fr,original_language&order=display_order.asc,id.asc
+GET /rest/v1/public_testimonials?placement=eq.production&select=id,display_name,subtitle_en,subtitle_fr,quote_en,quote_fr,original_language&order=display_order.asc,id.asc
+GET /rest/v1/public_testimonials?placement=eq.general&select=id,display_name,subtitle_en,subtitle_fr,quote_en,quote_fr,original_language&order=display_order.asc,id.asc
+GET /rest/v1/public_testimonials?is_featured=eq.true&select=id,display_name,subtitle_en,subtitle_fr,quote_en,quote_fr,original_language&order=display_order.asc,id.asc
+GET /rest/v1/public_testimonials?project_id=eq.<project-id>&select=id,display_name,subtitle_en,subtitle_fr,quote_en,quote_fr,original_language&order=display_order.asc,id.asc
+```
+
+Include `id` when reading a public project, then substitute that ID in the last query. On an English page, render `quote_en` and optional `subtitle_en`. On a French page, use `quote_fr` and `subtitle_fr`. Compare the rendered language with `original_language`. When it differs, label the displayed quote as a translation. Preserve the stored line breaks and wording. Permission confirmation and administrative timestamps are unavailable in this projection.
+
 ## Public media delivery
 
 Select `storage_bucket`, `object_path`, and the optional `thumbnail_object_path` from visible `media_assets` for hosted files. Use the thumbnail for small previews and the main path for detail views. Both use the same authorization rules. Use the existing public Supabase client to call `storage.from(storage_bucket).createSignedUrl(object_path, 120)` when a source is needed. Storage checks visibility at signing time. Treat failures as unavailable media and request a fresh URL on expiry. Do not persist signed URLs or attach credentials to them. URLs already issued can remain usable until expiration after content becomes private. The 120-second duration used by the app is a client convention. Direct Storage clients may request a different duration.
