@@ -2,6 +2,7 @@
 
 - Inspect the checkout, relevant code, and applicable project docs before editing. Check the branch and account for existing worktree changes.
 - Make incremental changes within the requested scope. Preserve existing behavior and branding unless the task calls for a change.
+- Use BOUPROD for the independent audiovisual production and creative event company. Use Boukine for the DJ, artist, and founder of BOUPROD.
 - Pavel owns backend, administration, content operations, and deployment support. Matia owns the public frontend stack and creative implementation. Coordinate changes to their shared content contract.
 - Keep backend logic independent of the public frontend. Use TypeScript where applicable and favor simple implementations.
 - Keep privileged credentials server-side and local environment files out of Git. Validate untrusted inputs. Enforce access through database and Storage policies. Restrict public access to published, public content.

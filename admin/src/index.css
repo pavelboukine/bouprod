@@ -430,3 +430,13 @@ body { margin: 0; min-width: 320px; }
 .testimonial-results-count { margin-bottom: 0.65rem; }
 .testimonial-order-row { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; overflow-wrap: anywhere; }
 .testimonial-order-row .project-badges { margin-top: 0.3rem; }
+
+.music-thumbnail { overflow: hidden; }
+.music-thumbnail .project-cover, .project-cover.music-thumbnail { grid-template-rows: minmax(0, 1fr); }
+.music-thumbnail img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.music-video-preview { max-width: 36rem; margin-top: 1rem; }
+.music-video-preview iframe { width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: 0; border-radius: 0.45rem; background: var(--muted); }
+.music-preview-poster { position: relative; overflow: hidden; border-radius: 0.45rem; }
+.music-preview-poster > button { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.music-external-link { display: inline-flex; gap: 0.35rem; align-items: center; margin-top: 0.45rem; }
+.music-custom-preview { max-width: 18rem; margin-top: 0.65rem; border-radius: 0.45rem; overflow: hidden; }

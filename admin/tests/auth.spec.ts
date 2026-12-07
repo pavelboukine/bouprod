@@ -1212,3 +1212,205 @@ test('Testimonials filter by quote, placement and homepage and preserve responsi
     sql(`delete from testimonials where id in (${ids.map(id => "'" + id + "'").join(',')});`)
   }
 })
+
+test('Music routes deny signed-out, nonmember and inactive access', async ({ page }) => {
+  await page.goto('/music/new')
+  await expect(page).toHaveURL(/\/sign-in$/)
+  for (const account of [users.nonmember, users.inactive]) {
+    await login(page, account.email)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await page.goto('/music/order')
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL(/\/sign-in$/)
+  }
+})
+
+test('DJ set editor validates YouTube URLs and supports drafts, playback preview and publishing', async ({ page }) => {
+  test.setTimeout(65_000)
+  const video = randomBytes(8).toString('base64url')
+  const duplicate = randomBytes(8).toString('base64url')
+  const existing = randomUUID()
+  const marker = 'DJ set fixture ' + existing.slice(0, 8)
+  let id = ''
+  let embeds = 0
+  await page.route('https://i.ytimg.com/**', route => route.fulfill({ status: 404 }))
+  await page.route('https://www.youtube-nocookie.com/**', route => {
+    embeds++
+    return route.fulfill({ contentType: 'text/html', body: '<p>Mock player response</p>' })
+  })
+  sql(`insert into dj_sets(id,title,youtube_video_id) values ('${existing}','${marker} duplicate','${duplicate}');`)
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Music', exact: true }).click()
+    await page.getByRole('link', { name: 'New DJ set' }).click()
+    await expect(page.getByLabel('Artist name')).toHaveValue('Boukine')
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('heading', { name: 'Untitled DJ set' })).toBeVisible()
+    id = new URL(page.url()).pathname.split('/').at(-1)!
+    expect(id).toMatch(/^[a-f0-9-]{36}$/)
+    const publish = page.getByRole('button', { name: 'Publish DJ set', exact: true })
+    const save = page.getByRole('button', { name: 'Save changes' })
+    const url = page.getByLabel('YouTube video URL', { exact: true })
+    const preview = page.getByRole('region', { name: 'Video preview' })
+    await expect(publish).toBeDisabled()
+
+    for (const invalid of [
+      `javascript:alert(1)`, `https://youtube.com.example.test/watch?v=${video}`,
+      `https://youtube.com@example.test/watch?v=${video}`, `https://example.test@youtube.com/watch?v=${video}`,
+      `https://www.youtube.com/watch?v=${video}%0A`, `https://youtu.be/invalid`,
+      `https://www.youtube.com/watch?v=${video}&v=${duplicate}`, `https://youtube.com:444/watch?v=${video}`,
+    ]) {
+      await url.fill(invalid)
+      await save.click()
+      await expect(page.getByRole('alert')).toContainText('supported YouTube video URL')
+      await expect(preview).toHaveCount(0)
+    }
+    for (const valid of [
+      `https://youtube.com/watch?v=${video}&t=5&feature=share`,
+      `https://youtu.be/${video}?si=ignored`,
+      `https://www.youtube.com/embed/${video}?start=2`,
+      `https://m.youtube.com/watch?v=${video}`,
+      `https://www.youtube-nocookie.com/embed/${video}`,
+      `http://m.youtube.com/watch?v=${video}`,
+    ]) {
+      await url.fill(valid)
+      await expect(preview.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', `https://www.youtube.com/watch?v=${video}`)
+      await expect(preview.locator('iframe')).toHaveCount(0)
+    }
+    await expect(preview.locator('.music-thumbnail img')).toHaveCount(0)
+    expect(embeds).toBe(0)
+    await preview.getByRole('button', { name: 'Load video preview' }).click()
+    await expect(preview.locator('iframe')).toHaveAttribute('src', `https://www.youtube-nocookie.com/embed/${video}?autoplay=0`)
+    await expect(preview.frameLocator('iframe').getByText('Mock player response')).toBeVisible()
+    expect(embeds).toBe(1)
+    await expect(preview.getByRole('link', { name: 'Watch on YouTube' })).toBeVisible()
+
+    await page.getByLabel('Set title').fill(marker)
+    await page.getByLabel('Artist name').fill('Fixture guest artist')
+    await page.getByRole('checkbox', { name: 'Feature in Music' }).check()
+    await url.fill(`https://youtu.be/${duplicate}`)
+    await save.click()
+    await expect(page.getByRole('alert')).toContainText('already used by another DJ set')
+    await url.fill(`https://youtu.be/${video}?si=discarded`)
+    await page.locator('main').getByRole('link', { name: 'Music', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Discard unsaved changes?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByLabel('Set title')).toHaveValue(marker)
+    await expect(publish).toBeDisabled()
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    await expect(url).toHaveValue(`https://www.youtube.com/watch?v=${video}`)
+    expect(sql(`select youtube_video_id || '|' || status || '|' || is_featured from dj_sets where id='${id}';`)).toBe(video + '|draft|true')
+    await publish.click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('DJ set published.')).toBeVisible()
+    const publishedAt = sql(`select published_at::text from dj_sets where id='${id}';`)
+
+    await page.getByText('Optional set details', { exact: true }).click()
+    await page.getByLabel('Recording date').fill('2026-08-10')
+    await page.getByLabel('Recording location').fill('Ottawa')
+    await page.getByLabel('Music style or genre').fill('House')
+    await page.getByLabel('English description').fill('English fixture description')
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await expect(page.getByText('The public page falls back to the English description.')).toBeVisible()
+    await page.getByLabel('French description').fill('Description française du test')
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect(sql(`select description_en || '|' || description_fr || '|' || recording_location || '|' || genre from dj_sets where id='${id}';`))
+      .toBe('English fixture description|Description française du test|Ottawa|House')
+    await page.getByRole('button', { name: 'Return to draft' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('DJ set returned to draft.')).toBeVisible()
+    await page.getByRole('button', { name: 'Archive DJ set' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('DJ set archived.')).toBeVisible()
+    expect(sql(`select published_at::text from dj_sets where id='${id}';`)).toBe(publishedAt)
+    await expect(page.getByRole('button', { name: 'Delete DJ set' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Republish DJ set' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('DJ set published.')).toBeVisible()
+    expect(sql(`select published_at::text from dj_sets where id='${id}';`)).not.toBe(publishedAt)
+
+    await page.getByLabel('Set title').fill(marker + ' unsaved')
+    sql(`update dj_sets set recording_location='Concurrent change' where id='${id}';`)
+    await save.click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(page.getByLabel('Set title')).toHaveValue(marker + ' unsaved')
+  } finally {
+    if (id) sql(`delete from dj_sets where id='${id}';`)
+    sql(`delete from dj_sets where id='${existing}';`)
+  }
+})
+
+test('Music grid filters and orders sets without loading video players', async ({ page }) => {
+  test.setTimeout(55_000)
+  const ids = Array.from({ length: 3 }, () => randomUUID())
+  const videos = Array.from({ length: 3 }, () => randomBytes(8).toString('base64url'))
+  const marker = 'Music order ' + ids[0].slice(0, 8)
+  const titles = ['one', 'two', 'three'].map(part => marker + ' ' + part)
+  await page.route('https://i.ytimg.com/**', route => route.fulfill({ status: 404 }))
+  await page.route('https://*.youtube-nocookie.com/**', route => route.abort())
+  const external = Number(sql('select count(*) from dj_sets;'))
+  sql(`insert into dj_sets(id,title,artist_name,youtube_video_id,status,display_order,is_featured,recording_date)
+    values ('${ids[0]}','${titles[0]}','Fixture artist','${videos[0]}','published',10,true,'2026-08-10'),
+    ('${ids[1]}','${titles[1]}','Featured guest','${videos[1]}','draft',20,true,null),
+    ('${ids[2]}','${titles[2]}','Fixture artist','${videos[2]}','archived',30,false,null);`)
+  try {
+    await page.goto('/sign-in')
+    await login(page, users.editor.email)
+    await page.getByRole('link', { name: 'Music', exact: true }).click()
+    if (external) {
+      // Keep browser fixture writes separate from the user's curated order.
+      // pgTAP tests the real ordering transaction with the full snapshot.
+      await page.route('**/rest/v1/dj_sets?**', route => {
+        const url = new URL(route.request().url())
+        if (route.request().method() === 'GET') url.searchParams.set('id', `in.(${ids.join(',')})`)
+        return route.continue({ url: url.toString() })
+      })
+      await page.route('**/rest/v1/rpc/save_dj_set_order', route => {
+        const { desired_order: desired } = route.request().postDataJSON() as { desired_order: string[] }
+        expect(desired.every(id => ids.includes(id))).toBe(true)
+        sql(desired.map((id, index) => `update dj_sets set display_order=${index} where id='${id}';`).join('\n'))
+        return route.fulfill({ status: 204 })
+      })
+    }
+    const search = page.getByRole('searchbox', { name: 'Search DJ sets' })
+    await search.fill(marker)
+    const list = page.getByRole('list', { name: 'DJ sets', exact: true })
+    await expect(list.getByRole('link')).toHaveText(titles)
+    await expect(list.getByText(/Aug.*10.*2026/)).toBeVisible()
+    await page.getByLabel('Featured', { exact: true }).selectOption('yes')
+    await expect(list.getByRole('link')).toHaveText(titles.slice(0, 2))
+    await page.getByLabel('Status', { exact: true }).selectOption('published')
+    await expect(list.getByRole('link')).toHaveText(titles.slice(0, 1))
+    await expect(page.locator('iframe')).toHaveCount(0)
+    await expect(list.locator('img')).toHaveCount(0)
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+      const box = await list.getByRole('listitem').first().boundingBox()
+      expect(box?.width).toBeLessThanOrEqual(336)
+      const preview = await list.locator('.music-thumbnail').boundingBox()
+      expect(preview!.width / preview!.height).toBeCloseTo(16 / 9, 1)
+      if (process.env.BOUPROD_MUSIC_SCREENSHOTS) await page.locator('main').screenshot({ path: `${process.env.BOUPROD_MUSIC_SCREENSHOTS}/music-${width}.png` })
+    }
+    await page.getByRole('link', { name: 'Arrange DJ sets' }).click()
+    const ordered = page.getByRole('list', { name: 'DJ set order' })
+    await expect(ordered.getByRole('link')).toHaveText(titles)
+    await page.route('**/rest/v1/rpc/save_dj_set_order', route =>
+      route.fulfill({ status: 409, json: { code: '40001' } }), { times: 1 })
+    const up = page.getByRole('button', { name: `Move ${titles[1]} earlier` })
+    await up.click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(ordered.getByRole('link')).toHaveText(titles)
+    await up.click()
+    await expect(ordered.getByRole('link')).toHaveText([titles[1], titles[0], titles[2]])
+    await page.reload()
+    await expect(ordered.getByRole('link')).toHaveText([titles[1], titles[0], titles[2]])
+    expect(sql(`select status from dj_sets where id='${ids[1]}';`)).toBe('draft')
+  } finally {
+    sql(`delete from dj_sets where id in (${ids.map(id => "'" + id + "'").join(',')});`)
+  }
+})

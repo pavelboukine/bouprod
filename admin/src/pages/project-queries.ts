@@ -1,4 +1,5 @@
 import type { QueryData } from '@supabase/supabase-js'
+import { readAll } from '@/lib/read-all'
 import type { AdminClient } from '@/lib/supabase'
 import { publicationStatuses } from '@/lib/publication'
 
@@ -65,4 +66,10 @@ export async function fetchProjectOptions(client: AdminClient, signal: AbortSign
   const counts = totals.map(result => result.error ? null : result.count)
   if (!counts.every(count => count !== null)) throw new Error('Project totals unavailable')
   return { ...relationships, counts }
+}
+
+
+export function readProjectSelectOptions(client: AdminClient, signal: AbortSignal) {
+  return readAll((start, end) => client.from('projects').select('id,title_en,title_fr,slug')
+    .order('title_en').order('title_fr').order('id').range(start, end).abortSignal(signal))
 }

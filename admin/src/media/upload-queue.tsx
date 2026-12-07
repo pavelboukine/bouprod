@@ -22,14 +22,15 @@ type QueueRow = {
   attachmentFailed?: boolean
 }
 
-export function UploadQueue({ client, onUploaded, attach, onActivityChange, logo = false, disabled = false }: {
+export function UploadQueue({ client, onUploaded, attach, onActivityChange, imagePurpose, disabled = false }: {
   client: AdminClient
   onUploaded?: () => void
   attach?: (asset: Tables<'media_assets'>) => Promise<void>
   onActivityChange?: (active: boolean) => void
-  logo?: boolean
+  imagePurpose?: 'logo' | 'thumbnail'
   disabled?: boolean
 }) {
+  const imageOnly = Boolean(imagePurpose)
   const [selectionError, setSelectionError] = useState('')
   const [rows, setRows] = useState<QueueRow[]>([])
   const operations = useRef(new Map<string, { fingerprint: string; transfer: ReturnType<typeof createMediaTransfer>; asset?: Tables<'media_assets'> }>())
@@ -104,9 +105,9 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange, logo
   }
 
   function add(files: FileList | null) {
-    if (!files?.length || disabled || (logo && active)) return
-    if (logo && (files.length !== 1 || isVideoFile(files[0]))) {
-      setSelectionError('Choose one logo image at a time.')
+    if (!files?.length || disabled || (imageOnly && active)) return
+    if (imageOnly && (files.length !== 1 || isVideoFile(files[0]))) {
+      setSelectionError('Choose one ' + imagePurpose + ' image at a time.')
       return
     }
     setSelectionError('')
@@ -126,7 +127,7 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange, logo
   }
 
   function retry(id: string) {
-    if (disabled || (logo && active) || !operations.current.has(id) || pending.current.includes(id) || currentJobs.current.has(id)) return
+    if (disabled || (imageOnly && active) || !operations.current.has(id) || pending.current.includes(id) || currentJobs.current.has(id)) return
     update(id, { stage: 'Pending', error: undefined, retryable: false })
     pending.current.push(id)
     processQueue()
@@ -138,15 +139,15 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange, logo
       add(event.dataTransfer.files)
     }}>
       <UploadCloud aria-hidden="true" />
-      <div><h2>{logo ? 'Upload a logo' : 'Upload media'}</h2>
-        <p className="muted">{logo ? 'Choose one image up to 100 MiB. Transparency is preserved.' : 'Drop files here or choose files. Photos are prepared locally up to 100 MiB. MP4 and WebM clips can be up to 24 MiB.'}</p>
+      <div><h2>{imagePurpose ? 'Upload a ' + imagePurpose : 'Upload media'}</h2>
+        <p className="muted">{imageOnly ? 'Choose one image up to 100 MiB. Transparency is preserved.' : 'Drop files here or choose files. Photos are prepared locally up to 100 MiB. MP4 and WebM clips can be up to 24 MiB.'}</p>
         <p className="muted">JPEG, PNG, WebP, Apple ProRAW DNG and HEIC in supported browsers.</p>
       </div>
-      <Button type="button" disabled={disabled || (logo && active)} onClick={() => input.current?.click()}>
-        {logo ? 'Choose logo file' : 'Choose files'}
+      <Button type="button" disabled={disabled || (imageOnly && active)} onClick={() => input.current?.click()}>
+        {imagePurpose ? 'Choose ' + imagePurpose + ' file' : 'Choose files'}
       </Button>
-      <input ref={input} hidden type="file" aria-label={logo ? 'Choose logo image' : 'Choose media files'} multiple={!logo}
-        accept={'.jpg,.jpeg,.png,.webp,.heic,.heif,.dng' + (logo ? '' : ',.mp4,.webm')} onChange={event => {
+      <input ref={input} hidden type="file" aria-label={imagePurpose ? 'Choose ' + imagePurpose + ' image' : 'Choose media files'} multiple={!imageOnly}
+        accept={'.jpg,.jpeg,.png,.webp,.heic,.heif,.dng' + (imageOnly ? '' : ',.mp4,.webm')} onChange={event => {
           add(event.currentTarget.files)
           event.currentTarget.value = ''
         }} />
@@ -159,7 +160,7 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange, logo
           <div><strong>{row.name}</strong><p className="muted">Original {fileSize(row.sourceBytes)}{row.storedBytes !== undefined && ` · ${row.photo ? 'Optimized' : 'Stored'} ${fileSize(row.storedBytes)}`}</p></div>
           <div><span>{row.stage}</span>{row.progress !== undefined && <progress max={100} value={row.progress} aria-label={`Upload progress for ${row.name}`} />}
             {row.error && <p className="form-error">{row.error}</p>}</div>
-          {row.retryable && <Button variant="outline" size="sm" disabled={disabled || (logo && active)} onClick={() => retry(row.id)}>{row.attachmentFailed ? 'Retry attachment' : 'Retry'}<span className="sr-only"> {row.name}</span></Button>}
+          {row.retryable && <Button variant="outline" size="sm" disabled={disabled || (imageOnly && active)} onClick={() => retry(row.id)}>{row.attachmentFailed ? 'Retry attachment' : 'Retry'}<span className="sr-only"> {row.name}</span></Button>}
         </li>)}
       </ul>
     </div>}

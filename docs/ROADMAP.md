@@ -19,6 +19,7 @@
 | 6 · Additional content and inquiry management | Add supporting content workflows and implement inquiry submission, storage, email notification, and dashboard review. |
 | 6.1 · Clients, partners and sponsors | Complete. Added reusable organizations, image logos, per-project roles and independent homepage ordering. Verified local publication, role controls, anonymous relationships and logo delivery. |
 | 6.2 · Testimonials | Complete. Added bilingual drafts, consent-gated publication, independent homepage selection, ordering, and optional project and organization links. Verified role controls and the anonymous public feed. |
+| 6.3 · Music and DJ set management | Complete. Added validated YouTube links, on-demand video previews, optional Media Library thumbnails, Music curation, and publication. Verified local access, anonymous queries, and Storage visibility. |
 | 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |
 | 8 · Frontend handoff and collaboration | Deliver verified examples and integration guidance to Matia. Resolve contract gaps with the public frontend. |
 | 9 · Testing and production launch | Test bilingual content, access boundaries, media, inquiries, and responsive behavior. Migrate production when ready. |

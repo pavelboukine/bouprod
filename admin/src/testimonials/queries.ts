@@ -1,6 +1,7 @@
 import type { AdminClient } from '@/lib/supabase'
 import type { Tables } from '@/lib/database.types'
-import { pageSize, searchOperand } from '@/pages/project-queries'
+import { readAll } from '@/lib/read-all'
+import { pageSize, searchOperand, readProjectSelectOptions } from '@/pages/project-queries'
 
 export type Testimonial = Tables<'testimonials'>
 export const placements = { weddings: 'Weddings', production: 'Production', general: 'General' } as const
@@ -33,19 +34,6 @@ export async function readTestimonials(client: AdminClient, filters: Testimonial
   return { rows: response.data, count: response.count, publicIds: new Set(visible?.data.map(row => row.id)) }
 }
 
-type Batch<T> = { data: T[] | null; error: unknown; status: number }
-async function readAll<T>(read: (start: number, end: number) => PromiseLike<Batch<T>>) {
-  const rows: T[] = []
-  const size = 200
-  for (let offset = 0; ; offset += size) {
-    const response = await read(offset, offset + size - 1)
-    if (offset && response.status === 416) return rows
-    if (response.error || !response.data) throw new Error('Records unavailable')
-    rows.push(...response.data)
-    if (response.data.length < size) return rows
-  }
-}
-
 export function readTestimonialOrder(client: AdminClient, signal: AbortSignal) {
   return readAll((start, end) => client.from('testimonials')
     .select('id,display_name,placement,status,is_featured').order('display_order').order('id').range(start, end).abortSignal(signal))
@@ -53,8 +41,7 @@ export function readTestimonialOrder(client: AdminClient, signal: AbortSignal) {
 
 export function readTestimonialAssociations(client: AdminClient, signal: AbortSignal) {
   return Promise.all([
-    readAll((start, end) => client.from('projects').select('id,title_en,title_fr,slug')
-      .order('title_en').order('title_fr').order('id').range(start, end).abortSignal(signal)),
+    readProjectSelectOptions(client, signal),
     readAll((start, end) => client.from('organizations').select('id,name')
       .order('name').order('id').range(start, end).abortSignal(signal)),
   ])

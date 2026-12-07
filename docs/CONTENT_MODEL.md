@@ -13,6 +13,7 @@ Project is the primary content entity. The [core migration](../supabase/migratio
 | `organizations` | Reusable organization name, optional HTTP(S) website, optional bilingual descriptions, optional image logo, status, homepage flag, and homepage order. Names are unique ignoring capitalization and surrounding spaces. |
 | `project_organizations` | One association per organization and project. The relationship can be client, sponsor, production partner, creative collaborator, or venue partner. Lower display order comes first, then organization ID. |
 | `testimonials` | Client display name, optional localized subtitles, verbatim English and French quote fields, original language, placement, homepage flag, display order, status, permission confirmation, and timestamps. Optional project and organization references use restrictive foreign keys. |
+| `dj_sets` | Shared title, artist name, unique YouTube ID, optional bilingual descriptions, date, location, genre, image thumbnail, and project link. The Music feature flag, display order, publication status, and timestamps follow the editorial workflow. |
 
 Primary records have creation and update timestamps. Slugs use lowercase letters and digits separated by hyphens and are shared across languages. Preserve published slugs to avoid broken links until routing and redirects are agreed. Project involvement uses bilingual free text independent of the category. Dates, category, slug, media, and copy can be filled in over time on a draft. An end date requires an event date and cannot precede it. Attendance must be non-negative.
 
@@ -32,10 +33,16 @@ A testimonial can be independent or link to a project, organization, or both. It
 
 Placement is `weddings`, `production`, or `general`, independent of project category and the homepage flag. All views use `display_order`, then ID. The public projection exposes `original_language` so a frontend can mark the other quote as translated. No private contact or consent record belongs in the quotes or display fields.
 
+## DJ sets
+
+Drafts may be incomplete. The editor defaults new sets to Boukine. Publication requires a nonblank title and artist name, plus a valid YouTube video ID. Descriptions, recording details, project reference, and thumbnail are optional. Public copy falls back to the available description when the requested language is blank.
+
+Published sets are visible when independent or when their linked project is effectively public. The Music feature flag is independent of publication. Order both the full and featured Music selections by `display_order`, then ID. Deleting a draft or archived set preserves its project and thumbnail asset. Project and asset deletion are subject to restrictive set references.
+
 ## Deletion and media
 
 Administrators can permanently delete draft or archived projects through the admin. Deleting a project removes its link rows and preserves reusable assets and stored objects. Foreign keys prevent deletion of a referenced asset, category, or series. Category and series deletion requires an active administrator. Staff can change project associations before deletion. Organization deletion is restricted while any project references it. Deleting an unused organization preserves the logo asset and its stored variants. Public media metadata becomes visible when a visible project references it or a public organization uses it as its logo. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
 
 ## Deferred
 
-Services, DJ sets, inquiries, additional homepage configuration, and large video handling remain open. Category seed records, localized routes, and the final video strategy remain open.
+Services, inquiries, additional homepage configuration, and large video handling remain open. Category seed records, localized routes, and the final video strategy remain open.

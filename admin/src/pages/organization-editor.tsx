@@ -218,7 +218,7 @@ function Editor({ client, isAdmin, initial }: { client: AdminClient; isAdmin: bo
         <figure><LogoPreview client={client} logo={logo} surface="dark" /><figcaption>Dark background</figcaption></figure>
       </div> : <p className="muted relationship-help">No logo selected.</p>}
       <p className="muted relationship-help">Save the organization to apply logo changes.</p>
-      <UploadQueue client={client} logo disabled={saving} onActivityChange={setUploadActive} attach={async asset => chooseLogo(asset)} />
+      <UploadQueue client={client} imagePurpose="logo" disabled={saving} onActivityChange={setUploadActive} attach={async asset => chooseLogo(asset)} />
       {picker && <MediaPicker client={client} cover logo associated={new Set()} currentCover={logo?.id} onClose={() => setPicker(false)}
         onSelect={async assets => chooseLogo(assets[0])} />}
     </CardContent></Card>

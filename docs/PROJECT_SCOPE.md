@@ -6,7 +6,7 @@ BOUPROD is an independent, production-first audiovisual and creative event compa
 
 Services include full-service audiovisual production, lighting design and technical operation, standalone lighting packages with simplified controls, original event concepts and productions, festival and nightlife collaborations, and wedding DJ, entertainment, and AV services.
 
-Snowy Après at Camp Fortune is the flagship original event and part of the company's founding story. Boukine is the founder and resident artist. His recorded DJ sets will appear in Music, primarily through YouTube embeds.
+Snowy Après at Camp Fortune is the flagship original event and part of the company's founding story. Boukine is the DJ, founder, and resident artist of BOUPROD. Music presents the company’s artistic work through a curated collection of recorded DJ sets, primarily hosted on YouTube.
 
 ## Public website
 

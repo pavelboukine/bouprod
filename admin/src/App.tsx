@@ -21,6 +21,9 @@ const OrganizationEditor = lazy(() => import('@/pages/organization-editor'))
 const Testimonials = lazy(() => import('@/pages/testimonials'))
 const TestimonialOrder = lazy(() => import('@/pages/testimonials').then(module => ({ default: module.TestimonialOrder })))
 const TestimonialEditor = lazy(() => import('@/pages/testimonial-editor'))
+const Music = lazy(() => import('@/pages/music'))
+const DJSetOrder = lazy(() => import('@/pages/music').then(module => ({ default: module.DJSetOrder })))
+const DJSetEditor = lazy(() => import('@/pages/dj-set-editor'))
 const ProjectEditor = lazy(() => import('@/pages/project-editor'))
 
 function AccessLoading() {
@@ -95,6 +98,10 @@ function AdminRoutes({ client }: { client: AdminClient }) {
         <Route path="testimonials/order" element={<TestimonialOrder client={client} />} />
         <Route path="testimonials/new" element={<TestimonialEditor client={client} isAdmin={isAdmin} />} />
         <Route path="testimonials/:id" element={<TestimonialEditor client={client} isAdmin={isAdmin} />} />
+        <Route path="music" element={<Music client={client} />} />
+        <Route path="music/order" element={<DJSetOrder client={client} />} />
+        <Route path="music/new" element={<DJSetEditor client={client} isAdmin={isAdmin} />} />
+        <Route path="music/:id" element={<DJSetEditor client={client} isAdmin={isAdmin} />} />
         <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
         <Route path="inquiries" element={<ModuleStatus name="Inquiries" allowed={isAdmin} />} />
       </Route>

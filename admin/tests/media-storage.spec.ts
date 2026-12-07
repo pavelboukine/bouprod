@@ -1265,3 +1265,140 @@ test('Homepage organization selection orders published entries and keeps drafts 
     sql(`delete from organizations where id in (${ids.map(id => "'" + id + "'").join(',')});`)
   }
 })
+
+test('DJ set thumbnails reuse media and follow set and project visibility in Storage', async ({ page }) => {
+  test.setTimeout(70_000)
+  page.setDefaultTimeout(10000)
+  await page.route('https://i.ytimg.com/**', route => route.fulfill({ status: 404 }))
+  await page.route('https://*.youtube-nocookie.com/**', route => route.abort())
+  const [category, series, project, set, replacement] = Array.from({ length: 5 }, () => randomUUID())
+  const video = randomBytes(8).toString('base64url')
+  const key = fixture + '-music'
+  const title = 'DJ thumbnail fixture ' + set.slice(0, 8)
+  const filename = fixture + '-set.png'
+  const replacementName = fixture + '-replacement-set.png'
+  const replacementPath = `assets/${replacement}.png`
+  const bucket = anonymous.storage.from(mediaBucket)
+  paths.add(replacementPath)
+  sql(`begin;
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${key}','Test','Essai');
+    insert into event_series(id,slug,title_en,title_fr,description_en,description_fr)
+      values ('${series}','${key}','Series','Série','Copy','Texte');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,status)
+      values ('${project}','${key}','${title} project','Édition','Copy','Texte','${category}','${series}','published');
+    insert into dj_sets(id,title,youtube_video_id,project_id,is_featured) values ('${set}','${title}','${video}','${project}',true);
+    commit;`)
+  const publicSet = () => anonymous.from('dj_sets').select('id,project_id,thumbnail:media_assets!dj_sets_thumbnail_asset_id_fkey(object_path,thumbnail_object_path)')
+    .eq('id', set).throwOnError()
+
+  try {
+    await openLibrary(page, 'editor')
+    await page.goto('/music/' + set)
+    await page.getByText('Custom thumbnail', { exact: true }).click()
+    const png = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 480
+      canvas.height = 270
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#375962'
+      context.fillRect(0, 0, 480, 270)
+      return canvas.toDataURL().split(',')[1]
+    }), 'base64')
+    await page.getByLabel('Choose thumbnail image').setInputFiles({ name: filename, mimeType: 'image/png', buffer: png })
+    await expect(page.getByText('1 complete, 0 failed.')).toBeVisible()
+    const registered = (await editor.from('media_assets').select('id,object_path,thumbnail_object_path')
+      .eq('original_filename', filename).single().throwOnError()).data!
+    expect(registered.thumbnail_object_path).toBeTruthy()
+    const stored = await editor.storage.from(mediaBucket).download(registered.object_path!)
+    expect(stored.error).toBeNull()
+    await expect(page.locator('.music-custom-preview img')).toHaveCount(1)
+    if (process.env.BOUPROD_MUSIC_SCREENSHOTS) {
+      for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_MUSIC_SCREENSHOTS}/music-editor-${width}.png` })
+      }
+      await page.setViewportSize({ width: 1280, height: 900 })
+    }
+    const save = page.getByRole('button', { name: 'Save changes' })
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect((await publicSet()).data).toEqual([])
+    expect((await bucket.createSignedUrl(registered.object_path!, 120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(registered.thumbnail_object_path!, 120)).error).toBeTruthy()
+
+    expect((await editor.storage.from(mediaBucket).upload(replacementPath, png, { contentType: 'image/png' })).error).toBeNull()
+    sql(`insert into media_assets(id,media_type,storage_bucket,object_path,original_filename)
+      values ('${replacement}','image','${mediaBucket}','${replacementPath}','${replacementName}');`)
+    const choose = page.getByRole('button', { name: 'Select thumbnail from Media Library' })
+    const picker = page.getByRole('dialog')
+    const select = async (name: string) => {
+      await choose.click()
+      await picker.getByRole('searchbox', { name: 'Search filenames' }).fill(name)
+      await picker.getByRole('button', { name, exact: true }).click()
+      await picker.getByRole('button', { name: 'Use thumbnail' }).click()
+    }
+
+    await select(replacementName)
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect(sql(`select thumbnail_asset_id from dj_sets where id='${set}';`)).toBe(replacement)
+    await page.getByRole('button', { name: 'Clear custom thumbnail' }).click()
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect(sql(`select thumbnail_asset_id is null from dj_sets where id='${set}';`)).toBe('t')
+    await expect(page.getByRole('region', { name: 'Video preview' }).locator('.music-thumbnail svg')).toHaveCount(1)
+    expect((await editor.storage.from(mediaBucket).download(replacementPath)).error).toBeNull()
+
+    await select(filename)
+    await save.click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    await page.getByRole('button', { name: 'Publish DJ set', exact: true }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Hidden by project', { exact: true })).toBeVisible()
+    expect((await publicSet()).data).toEqual([])
+    expect((await bucket.createSignedUrl(registered.thumbnail_object_path!, 120)).error).toBeTruthy()
+
+    sql(`update event_series set status='published' where id='${series}';`)
+    expect((await publicSet()).data).toEqual([{ id: set, project_id: project, thumbnail: {
+      object_path: registered.object_path, thumbnail_object_path: registered.thumbnail_object_path,
+    } }])
+    const old = await bucket.createSignedUrl(registered.object_path!, 120)
+    expect(old.error).toBeNull()
+    expect((await bucket.createSignedUrl(registered.thumbnail_object_path!,120)).error).toBeNull()
+    expect((await bucket.createSignedUrl(replacementPath,120)).error).toBeTruthy()
+    await page.getByRole('button', { name: 'Archive DJ set' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('DJ set archived.')).toBeVisible()
+    expect((await publicSet()).data).toEqual([])
+    expect((await bucket.createSignedUrl(registered.object_path!,120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(registered.thumbnail_object_path!,120)).error).toBeTruthy()
+    expect((await fetch(old.data!.signedUrl)).ok).toBe(true)
+
+    sql(`insert into project_media(project_id,media_asset_id,placement) values ('${project}','${registered.id}','gallery');`)
+    expect((await bucket.createSignedUrl(registered.object_path!,120)).error).toBeNull()
+    expect((await bucket.createSignedUrl(registered.thumbnail_object_path!,120)).error).toBeNull()
+
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await openLibrary(page, 'admin')
+    await page.goto('/projects/' + project)
+    await page.getByRole('button', { name: 'Archive project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project archived.')).toBeVisible()
+    await page.getByRole('button', { name: 'Delete project', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page.getByRole('alert')).toContainText('DJ sets reference this project')
+    await page.getByRole('link', { name: 'View linked DJ sets' }).click()
+    await page.getByRole('link', { name: title, exact: true }).click()
+    await page.getByRole('button', { name: 'Delete DJ set' }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page).toHaveURL(/\/music$/)
+    expect((await editor.storage.from(mediaBucket).download(registered.object_path!)).error).toBeNull()
+    expect(sql(`select count(*) from projects where id='${project}';`)).toBe('1')
+    expect(sql(`select count(*) from project_media where project_id='${project}' and media_asset_id='${registered.id}';`)).toBe('1')
+  } finally {
+    sql(`delete from dj_sets where id='${set}'; delete from projects where id='${project}';
+      delete from event_series where id='${series}'; delete from categories where id='${category}';`)
+  }
+})

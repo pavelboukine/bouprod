@@ -2,6 +2,8 @@
 
 BOUPROD is an independent audiovisual production and creative event company based in Ottawa–Gatineau and serving Ontario and Quebec. This repository contains the public site and documentation for its planned content and administration infrastructure.
 
+Boukine is the DJ, founder, and resident artist of BOUPROD.
+
 ## Current website
 
 The live site is deployed through Vercel. The checkout contains an English “Under Construction” page in [index.html](index.html), with inline CSS and JavaScript. Branding, icons, and the social preview image are at the repository root. The page loads Inter from Google Fonts and has no package install or build step.
@@ -114,6 +116,14 @@ Use **Testimonials** to create a draft from genuine client feedback. Save the ap
 Choose Weddings, Production, or General for the website placement. **Include on the homepage** is independent of placement. **Arrange testimonials** sets the order used by all placements and the homepage. Save both quotes, the display name, the original language, and the permission confirmation before using **Publish testimonial**. If permission is withdrawn, return the testimonial to draft or archive it before clearing the confirmation.
 
 A linked testimonial stays private whenever its project or organization is private. Administrators can delete a draft or archived testimonial without affecting either linked record. To delete a linked project or organization, use **View linked testimonials** and explicitly change or clear the associations first.
+
+### Music
+
+Open **Music** and select **New DJ set**. Paste a YouTube watch, mobile, embed, or `youtu.be` link, enter a title, and confirm the artist name. Supported HTTP links are normalized to HTTPS. New drafts default to Boukine. Use **Load video preview** to open the player, or **Watch on YouTube** if playback is unavailable. Save before changing publication status. A title, artist name, and valid video link are required to publish.
+
+Use **Optional set details** to add recording information, genre, descriptions, or a related project. The public site can use the description from the other language when the selected language is blank. A set linked to a private project stays private. Use **Custom thumbnail** to select or upload an image with the existing Media Library workflow. Clearing it restores the YouTube thumbnail and preserves the library asset.
+
+**Feature in Music** selects sets for prominent placement within Music. **Arrange DJ sets** sets the display order for both the full list and the featured selection. Administrators can delete a draft or archived set without affecting its project or thumbnail. Clear the set’s association explicitly if it blocks project deletion.
 
 ### Media library
 

@@ -11,7 +11,7 @@ Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publi
 - Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. The portfolio sorts by `display_order`, then slug and ID. Home uses `featured_order` first with unpositioned items last, then the same portfolio tie-breakers. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
 - Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association or public organization logo reference. Use the private Storage delivery contract below for hosted assets.
-- Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, Music, and the inquiry submission contract remain open.
+- Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, the public Music layout, and the inquiry submission contract remain open.
 
 ### Example API paths
 
@@ -57,6 +57,22 @@ GET /rest/v1/public_testimonials?project_id=eq.<project-id>&select=id,display_na
 ```
 
 Include `id` when reading a public project, then substitute that ID in the last query. On an English page, render `quote_en` and optional `subtitle_en`. On a French page, use `quote_fr` and `subtitle_fr`. Compare the rendered language with `original_language`. When it differs, label the displayed quote as a translation. Preserve the stored line breaks and wording. Permission confirmation and administrative timestamps are unavailable in this projection.
+
+## Music
+
+Music presents BOUPROD’s artistic work and introduces Boukine as its founder and resident artist. Use the anonymous `dj_sets` feed. It returns only effectively public published sets. A set with a private linked project or hidden edition is omitted. The featured filter applies within Music. An empty array is valid. Paginate longer collections and sort by configured order, then ID.
+
+```text
+GET /rest/v1/dj_sets?select=id,title,artist_name,youtube_video_id,description_en,description_fr,recording_date,recording_location,genre,thumbnail:media_assets!dj_sets_thumbnail_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr)&order=display_order.asc,id.asc
+GET /rest/v1/dj_sets?is_featured=eq.true&select=id,title,artist_name,youtube_video_id,description_en,description_fr,thumbnail:media_assets!dj_sets_thumbnail_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path)&order=display_order.asc,id.asc
+GET /rest/v1/dj_sets?project_id=eq.<project-id>&select=id,title,artist_name,youtube_video_id,description_en,description_fr&order=display_order.asc,id.asc
+```
+
+Include `id` when reading a public project to use the last query. Use `description_en` or `description_fr` for the selected language, with the other nonblank description as a fallback. If both are absent, omit the description. Titles and artist names are shared across languages.
+
+Validate the ID against eleven ASCII letters, digits, underscores, or hyphens before constructing URLs. Use `https://www.youtube-nocookie.com/embed/VIDEO_ID?autoplay=0` after a visitor requests the player. Include a referrer for the embed and keep an external `https://www.youtube.com/watch?v=VIDEO_ID` fallback. A syntactically valid ID may point to a private, unavailable, deleted, or embedding-restricted video. [YouTube embed help](https://support.google.com/youtube/answer/171780?hl=en)
+
+Use a signed custom thumbnail when supplied, preferring its thumbnail path over the full-size path. Otherwise use `https://i.ytimg.com/vi/VIDEO_ID/hqdefault.jpg` and show a neutral placeholder if it fails. Keep previews consistently 16:9 without altering the stored asset. Both custom image variants follow the same public visibility rules. [YouTube thumbnail format](https://developers.google.com/youtube/data/getting-started)
 
 ## Public media delivery
 

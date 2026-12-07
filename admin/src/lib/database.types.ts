@@ -18,6 +18,32 @@ export type Database = {
                   Relationships: [
 
                   ]
+                },"dj_sets": {
+                  Row: {
+                    "artist_name": string | null,"created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"genre": string | null,"id": string,"is_featured": boolean,"project_id": string | null,"published_at": string | null,"recording_date": string | null,"recording_location": string | null,"status": string,"thumbnail_asset_id": string | null,"title": string | null,"updated_at": string,"youtube_video_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "artist_name"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"genre"?: string | null,"id"?: string,"is_featured"?: boolean,"project_id"?: string | null,"published_at"?: string | null,"recording_date"?: string | null,"recording_location"?: string | null,"status"?: string,"thumbnail_asset_id"?: string | null,"title"?: string | null,"updated_at"?: string,"youtube_video_id"?: string | null
+                  }
+                  Update: {
+                    "artist_name"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"genre"?: string | null,"id"?: string,"is_featured"?: boolean,"project_id"?: string | null,"published_at"?: string | null,"recording_date"?: string | null,"recording_location"?: string | null,"status"?: string,"thumbnail_asset_id"?: string | null,"title"?: string | null,"updated_at"?: string,"youtube_video_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "dj_sets_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "dj_sets_thumbnail_asset_id_fkey"
+      columns: ["thumbnail_asset_id"]
+isOneToOne: false
+      referencedRelation: "media_assets"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"event_series": {
                   Row: {
                     "created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"id": string,"slug": string,"status": string,"title_en": string | null,"title_fr": string | null,"updated_at": string
@@ -223,6 +249,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "images": number,"stored_bytes": number,"total": number,"videos": number
             }[]
+                           },
+"save_dj_set_order":
+{ Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
                            },
 "save_featured_organizations":
 { Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
