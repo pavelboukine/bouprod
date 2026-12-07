@@ -15,6 +15,9 @@ const PortfolioGroups = lazy(() => import('@/pages/portfolio-groups'))
 const PortfolioGroupEditor = lazy(() => import('@/pages/portfolio-group-editor'))
 const FeaturedWork = lazy(() => import('@/pages/featured-work'))
 const ProjectPreview = lazy(() => import('@/pages/project-preview'))
+const Organizations = lazy(() => import('@/pages/organizations'))
+const FeaturedOrganizations = lazy(() => import('@/pages/organizations').then(module => ({ default: module.FeaturedOrganizations })))
+const OrganizationEditor = lazy(() => import('@/pages/organization-editor'))
 const ProjectEditor = lazy(() => import('@/pages/project-editor'))
 
 function AccessLoading() {
@@ -81,6 +84,10 @@ function AdminRoutes({ client }: { client: AdminClient }) {
         <Route path="event-series" element={<PortfolioGroups key="event-series" client={client} kind="series" />} />
         <Route path="event-series/new" element={<PortfolioGroupEditor client={client} kind="series" isAdmin={isAdmin} />} />
         <Route path="event-series/:id" element={<PortfolioGroupEditor client={client} kind="series" isAdmin={isAdmin} />} />
+        <Route path="organizations" element={<Organizations client={client} />} />
+        <Route path="organizations/featured" element={<FeaturedOrganizations client={client} />} />
+        <Route path="organizations/new" element={<OrganizationEditor client={client} isAdmin={isAdmin} />} />
+        <Route path="organizations/:id" element={<OrganizationEditor client={client} isAdmin={isAdmin} />} />
         <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
         <Route path="inquiries" element={<ModuleStatus name="Inquiries" allowed={isAdmin} />} />
       </Route>

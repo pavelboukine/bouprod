@@ -398,3 +398,25 @@ body { margin: 0; min-width: 320px; }
   .featured-list .featured-row { grid-template-columns: 4.5rem minmax(0, 1fr); }
   .featured-row > .editor-actions { grid-column: 1 / -1; }
 }
+
+.organization-card { height: 100%; padding-top: 0; overflow: hidden; }
+.organization-card .project-tile-content h2 { min-height: 0; }
+.organization-logo { display: grid; place-items: center; min-width: 0; background: var(--muted); border-radius: 0.45rem; overflow: hidden; }
+.organization-logo .media-preview { width: 100%; grid-template-rows: minmax(0, 1fr); background: transparent; }
+.organization-logo .media-preview:not(.detail) { padding: 0.45rem; }
+.organization-logo .media-preview img { min-height: 0; object-fit: contain; }
+.logo-placeholder { aspect-ratio: 16 / 9; width: 100%; display: grid; place-items: center; color: var(--muted-foreground); }
+.logo-surfaces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin-block: 0.65rem; }
+.logo-surfaces figcaption { margin-top: 0.25rem; font-size: 0.8rem; color: var(--muted-foreground); }
+.logo-surfaces .organization-logo .detail { min-height: 6rem; height: clamp(6rem, 22vw, 11rem); }
+.logo-surfaces .detail img { max-height: 100%; }
+.organization-logo-light { background: #f5f3ef; }
+.organization-logo-dark { background: #101012; }
+.publication-panel .media-uploads { margin-block: 0.8rem 0; }
+.organization-links { display: grid; gap: 0.4rem; margin-top: 0.65rem; }
+.organization-links li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, auto) auto; align-items: center; gap: 0.6rem; padding: 0.55rem; border: 1px solid var(--border); border-radius: 0.45rem; overflow-wrap: anywhere; }
+.organization-links select, .organization-link-draft select { width: 100%; padding: 0.5rem; border: 1px solid var(--input); border-radius: 0.45rem; background: var(--background); }
+.organization-link-draft { display: flex; align-items: end; gap: 0.7rem; flex-wrap: wrap; margin-top: 0.8rem; }
+@media (max-width: 700px) {
+  .organization-links li { grid-template-columns: minmax(0, 1fr); }
+}

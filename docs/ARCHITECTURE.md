@@ -31,7 +31,7 @@ To verify a clean replay, first confirm the target and that existing local conte
 
 ## Content authorization
 
-All six content tables use row-level security. Supabase's authenticated database role applies both to ordinary signed-in users and to staff. The caller's active row in `team_members` determines staff permissions. Auth metadata grants no staff access.
+Application content tables use row-level security. Supabase's authenticated database role applies both to ordinary signed-in users and to staff. The caller's active row in `team_members` determines staff permissions. Auth metadata grants no staff access.
 
 | Access | Public or signed-in non-member | Editor | Administrator |
 | --- | --- | --- | --- |
@@ -50,13 +50,19 @@ Project publication and deletion use the original project edit timestamp. Public
 
 Series publication verifies the saved version and the confirmed count of published editions in a single invoker transaction. Featured selection likewise compares the complete ordered snapshot before applying changes. Both functions use existing staff permissions and hold a short project-table write lock so concurrent project edits cannot invalidate the checks. Public reads and media delivery continue to use the existing RLS policies. The administration preview uses staff authorization and the shared signed media delivery helper. It displays saved content.
 
+### Organizations and project relationships
+
+Active administrators and editors manage organizations, homepage selection, and project associations. Organization deletion requires an active administrator and an absence of project references. The homepage and project association functions compare the saved selection with the editor’s snapshot in an invoker transaction. The homepage transaction briefly serializes organization writes. Project association writes lock the target project and existing association rows.
+
+Public organization metadata requires a published organization and either homepage selection or a visible project association. The relationship policy checks project visibility through existing project RLS and organization publication through a private status-only function. Its fixed search path and boolean result keep the policy dependency acyclic. RLS authorizes the exact logo media row through a visible organization. Storage continues to use its existing bucket, operation, and object-path checks against visible media metadata. There is no new Storage grant.
+
 ## Media storage and delivery
 
 BOUPROD uses the private `bouprod-media` bucket, created by the [Storage migration](../supabase/migrations/20261204074243_secure_media_storage.sql). The bucket limit is 24 MiB per object. It accepts JPEG, PNG, WebP, MP4, and WebM MIME types. The admin prepares supported photographs locally before upload. TIFF, non-iPhone RAW, and MOV remain outside the current ingest workflow. Direct SVG upload needs a sanitization and delivery design. YouTube records use a provider ID and have no Storage object.
 
 Active staff can read the bucket and upload to generated `assets/<uuid>.<ext>` paths. Standard uploads and authenticated TUS are scoped to BOUPROD and maintain the same role checks. The bucket allowlist and size cap are enforced by Storage. The upload client also checks file headers as an early validation step. These checks do not decode or scan files. Upload access is limited to trusted staff, and stronger content validation is an open deployment decision. Signed uploads, overwrites, and client-side object deletion are unavailable. The database still restricts deletion of media records referenced by projects.
 
-Public clients may read or sign a known object only when a visible media record references it as the original web rendition or its thumbnail. Metadata RLS inherits visibility through project links, published projects, and published event series for editions. An asset used by at least one visible project remains eligible even if another association is private. Public callers cannot list the bucket. The client signs on demand for 120 seconds and coalesces concurrent requests within the same session. Previously issued signed URLs may continue to work until expiry after a project or series is unpublished. The 120-second value is a client convention. Direct Storage callers supply their own expiry. A hosted deployment that requires an enforced ceiling needs a trusted signing endpoint and a policy that disables direct signing for public callers.
+Public clients may read or sign a known object only when a visible media record references it as the original web rendition or its thumbnail. Metadata RLS inherits visibility through project links, published projects, and published event series for editions. A logo can also become visible through a published organization placed on the homepage or on a public project. An asset remains eligible while at least one public project uses it or at least one public organization references it as a logo. Public callers cannot list the bucket. The client signs on demand for 120 seconds and coalesces concurrent requests within the same session. Previously issued signed URLs may continue to work until expiry after a project, series, or organization is unpublished. The 120-second value is a client convention. Direct Storage callers supply their own expiry. A hosted deployment that requires an enforced ceiling needs a trusted signing endpoint and a policy that disables direct signing for public callers.
 
 ### Upload and recovery
 

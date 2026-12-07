@@ -46,6 +46,26 @@ export type Database = {
                   Relationships: [
 
                   ]
+                },"organizations": {
+                  Row: {
+                    "created_at": string,"description_en": string | null,"description_fr": string | null,"featured_order": number | null,"id": string,"is_featured": boolean,"logo_asset_id": string | null,"name": string,"status": string,"updated_at": string,"website_url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"featured_order"?: number | null,"id"?: string,"is_featured"?: boolean,"logo_asset_id"?: string | null,"name": string,"status"?: string,"updated_at"?: string,"website_url"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"featured_order"?: number | null,"id"?: string,"is_featured"?: boolean,"logo_asset_id"?: string | null,"name"?: string,"status"?: string,"updated_at"?: string,"website_url"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "organizations_logo_asset_id_fkey"
+      columns: ["logo_asset_id"]
+isOneToOne: false
+      referencedRelation: "media_assets"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"project_media": {
                   Row: {
                     "display_order": number,"media_asset_id": string,"placement": string,"project_id": string
@@ -66,6 +86,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "project_media_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"project_organizations": {
+                  Row: {
+                    "display_order": number,"organization_id": string,"project_id": string,"relationship": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_order"?: number,"organization_id": string,"project_id": string,"relationship": string
+                  }
+                  Update: {
+                    "display_order"?: number,"organization_id"?: string,"project_id"?: string,"relationship"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_organizations_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_organizations_project_id_fkey"
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
@@ -126,11 +172,17 @@ isOneToOne: false
               "images": number,"stored_bytes": number,"total": number,"videos": number
             }[]
                            },
+"save_featured_organizations":
+{ Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
+                           },
 "save_featured_projects":
 { Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
                            },
 "save_project_media":
 { Args: { "cover"?: string,"expected_cover"?: string,"expected_gallery": (string)[],"gallery": (string)[],"target_project": string }; Returns: undefined
+                           },
+"save_project_organizations":
+{ Args: { "desired_links": Json,"expected_links": Json,"target_project": string }; Returns: undefined
                            },
 "set_event_series_publication":
 { Args: { "expected_published_editions": number,"expected_updated_at": string,"next_status": string,"target_series": string }; Returns: {

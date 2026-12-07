@@ -22,12 +22,15 @@ type QueueRow = {
   attachmentFailed?: boolean
 }
 
-export function UploadQueue({ client, onUploaded, attach, onActivityChange }: {
+export function UploadQueue({ client, onUploaded, attach, onActivityChange, logo = false, disabled = false }: {
   client: AdminClient
   onUploaded?: () => void
   attach?: (asset: Tables<'media_assets'>) => Promise<void>
   onActivityChange?: (active: boolean) => void
+  logo?: boolean
+  disabled?: boolean
 }) {
+  const [selectionError, setSelectionError] = useState('')
   const [rows, setRows] = useState<QueueRow[]>([])
   const operations = useRef(new Map<string, { fingerprint: string; transfer: ReturnType<typeof createMediaTransfer>; asset?: Tables<'media_assets'> }>())
   const currentJobs = useRef(new Set<string>())
@@ -101,7 +104,12 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange }: {
   }
 
   function add(files: FileList | null) {
-    if (!files?.length) return
+    if (!files?.length || disabled || (logo && active)) return
+    if (logo && (files.length !== 1 || isVideoFile(files[0]))) {
+      setSelectionError('Choose one logo image at a time.')
+      return
+    }
+    setSelectionError('')
     const incoming: QueueRow[] = []
     const fingerprints = new Set([...operations.current.values()].map(job => job.fingerprint))
     for (const file of files) {
@@ -118,7 +126,7 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange }: {
   }
 
   function retry(id: string) {
-    if (!operations.current.has(id) || pending.current.includes(id) || currentJobs.current.has(id)) return
+    if (disabled || (logo && active) || !operations.current.has(id) || pending.current.includes(id) || currentJobs.current.has(id)) return
     update(id, { stage: 'Pending', error: undefined, retryable: false })
     pending.current.push(id)
     processQueue()
@@ -130,17 +138,20 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange }: {
       add(event.dataTransfer.files)
     }}>
       <UploadCloud aria-hidden="true" />
-      <div><h2>Upload media</h2>
-        <p className="muted">Drop files here or choose files. Photos are prepared locally up to 100 MiB. MP4 and WebM clips can be up to 24 MiB.</p>
+      <div><h2>{logo ? 'Upload a logo' : 'Upload media'}</h2>
+        <p className="muted">{logo ? 'Choose one image up to 100 MiB. Transparency is preserved.' : 'Drop files here or choose files. Photos are prepared locally up to 100 MiB. MP4 and WebM clips can be up to 24 MiB.'}</p>
         <p className="muted">JPEG, PNG, WebP, Apple ProRAW DNG and HEIC in supported browsers.</p>
       </div>
-      <Button type="button" onClick={() => input.current?.click()}>Choose files</Button>
-      <input ref={input} hidden type="file" aria-label="Choose media files" multiple
-        accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.dng,.mp4,.webm" onChange={event => {
+      <Button type="button" disabled={disabled || (logo && active)} onClick={() => input.current?.click()}>
+        {logo ? 'Choose logo file' : 'Choose files'}
+      </Button>
+      <input ref={input} hidden type="file" aria-label={logo ? 'Choose logo image' : 'Choose media files'} multiple={!logo}
+        accept={'.jpg,.jpeg,.png,.webp,.heic,.heif,.dng' + (logo ? '' : ',.mp4,.webm')} onChange={event => {
           add(event.currentTarget.files)
           event.currentTarget.value = ''
         }} />
     </div>
+    {selectionError && <p role="alert" className="form-error">{selectionError}</p>}
     {rows.length > 0 && <div className="media-queue">
       <p aria-live="polite" className="muted">{active ? 'Processing media…' : `${rows.filter(row => row.stage === 'Complete').length} complete, ${rows.filter(row => row.stage === 'Failed').length} failed.`}</p>
       <ul aria-label="Upload queue">
@@ -148,7 +159,7 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange }: {
           <div><strong>{row.name}</strong><p className="muted">Original {fileSize(row.sourceBytes)}{row.storedBytes !== undefined && ` · ${row.photo ? 'Optimized' : 'Stored'} ${fileSize(row.storedBytes)}`}</p></div>
           <div><span>{row.stage}</span>{row.progress !== undefined && <progress max={100} value={row.progress} aria-label={`Upload progress for ${row.name}`} />}
             {row.error && <p className="form-error">{row.error}</p>}</div>
-          {row.retryable && <Button variant="outline" size="sm" onClick={() => retry(row.id)}>{row.attachmentFailed ? 'Retry attachment' : 'Retry'}<span className="sr-only"> {row.name}</span></Button>}
+          {row.retryable && <Button variant="outline" size="sm" disabled={disabled || (logo && active)} onClick={() => retry(row.id)}>{row.attachmentFailed ? 'Retry attachment' : 'Retry'}<span className="sr-only"> {row.name}</span></Button>}
         </li>)}
       </ul>
     </div>}

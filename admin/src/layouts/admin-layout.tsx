@@ -12,7 +12,6 @@ import type { AdminClient } from '@/lib/supabase'
 import logo from '@/assets/bouprod.png'
 
 const additional = [
-  { label: 'Partners', icon: Users },
   { label: 'Testimonials', icon: CircleHelp },
   { label: 'DJ sets', icon: AudioLines },
 ]
@@ -38,6 +37,7 @@ function Navigation({ role }: { role: TeamRole }) {
               <NavLink to="/projects" className="nav-row"><FolderOpen /> Projects</NavLink>
               <NavLink to="/event-series" className="nav-row"><CalendarRange /> Event series</NavLink>
               <NavLink to="/categories" className="nav-row"><Tags /> Categories</NavLink>
+              <NavLink to="/organizations" className="nav-row"><Users /> Partners &amp; Clients</NavLink>
               <NavLink to="/media" className="nav-row"><Images /> Media library</NavLink>
             </>
           )}
@@ -59,7 +59,7 @@ export default function AdminLayout({ client, email, role }: { client: AdminClie
   const { pathname } = useLocation()
   const pageTitle = ({
     media: 'Media library', projects: 'Projects', categories: 'Categories', 'event-series': 'Event series',
-    team: 'Team', inquiries: 'Inquiries',
+    team: 'Team', inquiries: 'Inquiries', organizations: 'Partners & Clients',
   } as Record<string, string>)[pathname.split('/')[1]] ?? 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (

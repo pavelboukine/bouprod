@@ -959,3 +959,14 @@ test('Project preview and featured work require active staff membership', async 
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
   }
 })
+
+test('Organization routes require active staff membership', async ({ page }) => {
+  await page.goto('/organizations/featured')
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await login(page, users.nonmember.email)
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  for (const path of ['/organizations', '/organizations/new', '/organizations/featured']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  }
+})

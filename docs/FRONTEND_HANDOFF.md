@@ -10,7 +10,7 @@ Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publi
 
 - Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. The portfolio sorts by `display_order`, then slug and ID. Home uses `featured_order` first with unpositioned items last, then the same portfolio tie-breakers. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
-- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association. Use the private Storage delivery contract below for hosted assets.
+- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association or public organization logo reference. Use the private Storage delivery contract below for hosted assets.
 - Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, Music, and the inquiry submission contract remain open.
 
 ### Example API paths
@@ -31,6 +31,18 @@ GET /rest/v1/projects?event_series.slug=eq.snowy-apres&select=slug,title_en,titl
 The `cover` array contains zero or one association. Render the `gallery` array in returned order. The same asset can appear in both arrays. A detached asset remains available to the public when another published project still exposes it.
 
 Categories are returned in editorial display order. For editions, the examples order by newest event date, then slug, with undated editions last. Use the final query with an offset for subsequent edition pages. An absent or hidden project or series returns an empty result. A visible series can have an empty `projects` array. Use [content model](CONTENT_MODEL.md) for field and relationship details and [project scope](PROJECT_SCOPE.md) for creative direction.
+
+## Organizations and edition sponsors
+
+Query with the same anonymous publishable client. An organization appears when it is published and either featured or linked to a publicly visible project. A relationship is visible only when both the project and organization are public. For Snowy Après or another recurring series, use the individual edition project slug and filter its associations to `sponsor`.
+
+```text
+GET /rest/v1/organizations?select=id,name,website_url,description_en,description_fr,logo:media_assets!organizations_logo_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr)&is_featured=eq.true&status=eq.published&order=featured_order.asc.nullslast,name.asc,id.asc
+GET /rest/v1/projects?slug=eq.example-project&select=slug,project_organizations(relationship,display_order,organizations(name,website_url,logo:media_assets!organizations_logo_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path)))&project_organizations.order=display_order.asc,organization_id.asc
+GET /rest/v1/projects?slug=eq.example-edition&select=slug,project_organizations(relationship,display_order,organizations(name,website_url,logo:media_assets!organizations_logo_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path)))&project_organizations.relationship=eq.sponsor&project_organizations.order=display_order.asc,organization_id.asc
+```
+
+The featured list can be empty. A visible project can have an empty `project_organizations` array, while a hidden project or edition returns no project row. The relationship codes are `client`, `sponsor`, `production_partner`, `creative_collaborator`, and `venue_partner`. A missing logo is `null`. Sign the thumbnail path when available, with the full-size path as a fallback. Render logos with containment to preserve transparent padding and proportions. See the delivery rules below.
 
 ## Public media delivery
 

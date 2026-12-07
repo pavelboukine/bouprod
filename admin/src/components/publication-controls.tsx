@@ -42,7 +42,7 @@ export function ConfirmAction({ title, children, label, disabled, destructive, o
 }
 
 export function PublicationControls({ subject, status, ready, dirty, busy, hiddenBySeries, loadImpact, onChange }: {
-  subject: 'project' | 'event series'; status: string; ready: boolean; dirty: boolean; busy: boolean; hiddenBySeries?: boolean
+  subject: 'project' | 'event series' | 'organization'; status: string; ready: boolean; dirty: boolean; busy: boolean; hiddenBySeries?: boolean
   loadImpact?: (signal: AbortSignal) => Promise<number>
   onChange: (status: PublicationStatus, expectedImpact?: number) => void
 }) {
@@ -77,6 +77,9 @@ export function PublicationControls({ subject, status, ready, dirty, busy, hidde
       {subject === 'project' && <p>{selected === 'published'
         ? hiddenBySeries ? 'The project will stay hidden until its event series is published.' : 'The saved project and its associated media will be eligible for public access.'
         : 'The project will be hidden from visitors. Its content, page URL and media associations are kept.'}</p>}
+      {subject === 'organization' && <p>{selected === 'published'
+        ? 'This saved organization can appear on the homepage and on public projects where it is selected.'
+        : 'This organization will be hidden from the public. Its logo and project associations are kept.'}</p>}
       {loadImpact && (impact === null ? <p role="status">Counting published editions…</p> : impact === 'error'
         ? <div role="alert"><p>Could not count published editions.</p><Button variant="outline" onClick={() => { setImpact(null); setAttempt(value => value + 1) }}>Retry count</Button></div>
         : <p><strong>{impact} published {impact === 1 ? 'edition' : 'editions'}</strong> {selected === 'published' ? 'will become publicly visible.' :

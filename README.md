@@ -99,6 +99,14 @@ A saved series lists its editions newest first by event date. **New project** op
 
 Only active administrators can delete an unused category or series, after confirmation. If projects still reference it, change those associations in the project editor first. The database blocks deletion while any reference remains.
 
+### Partners & Clients
+
+Create one organization for each client, partner, sponsor, venue, or collaborator in **Partners & Clients**. Add an optional HTTP or HTTPS website and English and French descriptions. Choose a logo from the Media Library or upload one in the editor. Review the logo on light and dark backgrounds, then save the organization to apply the change. Replacement and clearing keep the original asset in the library.
+
+On a saved project, expand **Partners & Sponsors** to select an organization, choose its relationship, and adjust its order. Associations save immediately. Manage an edition’s sponsors from that edition’s project. Remove a project association to detach the organization from that project. Administrators can delete an unused organization after confirmation.
+
+Use **Homepage organizations** to add, remove, and order the homepage selection. Staff can prepare the list using draft organizations. A published organization becomes visible when featured or when a publicly visible project links to it. Archived and draft organizations stay private.
+
 ### Media library
 
 Open the [Media library](http://127.0.0.1:5174/media) to drop or choose multiple files, browse assets, preview photos and clips, or edit English and French alternative text and credits. Photos are prepared in the browser before upload. JPEG, PNG, WebP and Apple iPhone DNG are supported on the tested desktop browser path. HEIC/HEIF requires a browser with native decoding, such as recent Safari. Source photos can be up to 100 MiB. Stored variants and direct MP4/WebM clips are limited to 24 MiB each. Leave the page open during transfers and use the individual retry actions for interrupted jobs. Completed assets survive refresh, while the in-progress queue does not.

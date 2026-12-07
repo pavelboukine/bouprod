@@ -9,8 +9,8 @@ import { mediaPageQuery, mediaPageSize } from './media-queries'
 
 type Asset = Tables<'media_assets'>
 
-export function MediaPicker({ client, cover, associated, currentCover, onClose, onSelect }: {
-  client: AdminClient; cover: boolean; associated: Set<string>; currentCover?: string
+export function MediaPicker({ client, cover, logo = false, associated, currentCover, onClose, onSelect }: {
+  client: AdminClient; cover: boolean; logo?: boolean; associated: Set<string>; currentCover?: string
   onClose: () => void; onSelect: (assets: Asset[]) => Promise<void>
 }) {
   const [search, setSearch] = useState('')
@@ -32,14 +32,16 @@ export function MediaPicker({ client, cover, associated, currentCover, onClose, 
   useEffect(() => {
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
-    void mediaPageQuery(client, query).abortSignal(signal).then(response => {
+    const request = mediaPageQuery(client, query)
+    if (logo) request.eq('storage_bucket', 'bouprod-media')
+    void request.abortSignal(signal).then(response => {
       if (controller.signal.aborted) return
       if (response.status === 416 && query.page) setQuery(current => ({ ...current, page: 0 }))
       else if (response.error || response.count === null) setResult('error')
       else setResult({ query, count: response.count, assets: response.data })
     })
     return () => controller.abort()
-  }, [client, query, retry])
+  }, [client, query, retry, logo])
 
   const current = result && result !== 'error' && result.query === query && search.trim() === query.search ? result : null
   const chosen = selected.filter(asset => cover ? asset.id !== currentCover : !associated.has(asset.id))
@@ -61,8 +63,8 @@ export function MediaPicker({ client, cover, associated, currentCover, onClose, 
   return <Sheet open onOpenChange={open => { if (!open && !saving) onClose() }}>
     <SheetContent className="media-details gallery-picker" side="right">
       <header>
-        <SheetTitle>{cover ? 'Choose cover image' : 'Select from Media Library'}</SheetTitle>
-        <SheetDescription>{cover ? 'Choose one image to represent this project.' : 'Choose reusable assets to add to this gallery.'}</SheetDescription>
+        <SheetTitle>{logo ? 'Choose organization logo' : cover ? 'Choose cover image' : 'Select from Media Library'}</SheetTitle>
+        <SheetDescription>{logo ? 'Choose one image to use as the organization logo.' : cover ? 'Choose one image to represent this project.' : 'Choose reusable assets to add to this gallery.'}</SheetDescription>
       </header>
       <div className="project-controls">
         <label className="field">Search filenames<Input type="search" value={search} maxLength={120} onChange={event => {
@@ -91,7 +93,7 @@ export function MediaPicker({ client, cover, associated, currentCover, onClose, 
                   items.some(item => item.id === asset.id) ? items.filter(item => item.id !== asset.id) : [...items, asset])}>
                 <AssetPreview client={client} asset={asset} />
                 <span title={name}>{name}</span>
-                {attached && <small>{cover ? 'Current cover' : 'In gallery'}</small>}
+                {attached && <small>{logo ? 'Current logo' : cover ? 'Current cover' : 'In gallery'}</small>}
               </button></li>
             })}
           </ul>
@@ -104,7 +106,7 @@ export function MediaPicker({ client, cover, associated, currentCover, onClose, 
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="editor-actions">
         <Button onClick={() => void submit()} disabled={!chosen.length || saving}>
-          {saving ? 'Saving…' : cover ? 'Set cover' : `Attach selected (${chosen.length})`}
+          {saving ? 'Saving…' : logo ? 'Use logo' : cover ? 'Set cover' : `Attach selected (${chosen.length})`}
         </Button>
       </div>
     </SheetContent>

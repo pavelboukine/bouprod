@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { slugPattern, suggestSlug } from '@/lib/content-slug'
 import type { Tables, TablesUpdate } from '@/lib/database.types'
 import type { AdminClient } from '@/lib/supabase'
+import { ProjectOrganizations } from '@/organizations/project-organizations'
 import { ProjectMedia } from '@/media/project-media'
 import { fetchProjectRelationships } from './project-queries'
 
@@ -113,6 +114,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
   const [notice, setNotice] = useState(location.state?.draftCreated === true ? 'Draft created.' : '')
   const [saving, setSaving] = useState(false)
   const [mediaActive, setMediaActive] = useState(false)
+  const [organizationsActive, setOrganizationsActive] = useState(false)
   const [media, setMedia] = useState<ProjectMediaData | null>(null)
   const [featured, setFeatured] = useState(project?.is_featured ?? false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -124,7 +126,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
   const pending = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    (dirty || saving || mediaActive) && !saveRedirect.current &&
+    (dirty || saving || mediaActive || organizationsActive) && !saveRedirect.current &&
       (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
   )
 
@@ -135,7 +137,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
   }, [blocker.state])
 
   useBeforeUnload(event => {
-    if (dirty || saving || mediaActive) { event.preventDefault(); event.returnValue = '' }
+    if (dirty || saving || mediaActive || organizationsActive) { event.preventDefault(); event.returnValue = '' }
   })
 
   useEffect(() => {
@@ -184,7 +186,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
   const ready = requirements.every(item => item.met)
 
   async function changePublication(next: PublicationStatus) {
-    if (!record || pending.current || dirty || mediaActive || (next === 'published' && !ready)) return
+    if (!record || pending.current || dirty || mediaActive || organizationsActive || (next === 'published' && !ready)) return
     pending.current = true
     setSaving(true)
     setError('')
@@ -208,7 +210,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
   }
 
   async function deleteProject() {
-    if (!isAdmin || !record || status === 'published' || dirty || mediaActive || pending.current) return
+    if (!isAdmin || !record || status === 'published' || dirty || mediaActive || organizationsActive || pending.current) return
     setConfirmDelete(false)
     pending.current = true
     setSaving(true)
@@ -447,7 +449,7 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
         {media && (!media.cover || !media.gallery.length) && <p className="muted">
           Recommended before publishing{!media.cover && !media.gallery.length ? ' — add a cover image and gallery.' : !media.cover ? ' — add a cover image.' : ' — add gallery media.'}
         </p>}
-        {record ? <PublicationControls subject="project" status={status} dirty={dirty} ready={ready} busy={saving || mediaActive}
+        {record ? <PublicationControls subject="project" status={status} dirty={dirty} ready={ready} busy={saving || mediaActive || organizationsActive}
           hiddenBySeries={Boolean(record.event_series_id && savedSeriesStatus !== 'published')} onChange={next => void changePublication(next)} /> :
           <p className="muted">Create the draft to enable publication actions.</p>}
       </CardContent></Card>
@@ -455,11 +457,12 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
         <Card className="project-media-panel"><CardContent><h2>Project media</h2>
           <p className="muted">Create the draft to add a cover or gallery.</p>
         </CardContent></Card>}
+      {record && <ProjectOrganizations client={client} projectId={record.id} onActivityChange={setOrganizationsActive} disabled={saving} />}
       {isAdmin && record && <Card className="publication-panel"><CardContent>
         <h2>Permanent deletion</h2>
         {status === 'published' ? <p className="muted">Return this project to draft or archive it before deleting.</p> :
           <div className="editor-section-heading"><p className="muted">Deletion removes the project and its media links. Library assets are kept.</p>
-            <Button variant="outline" disabled={dirty || saving || mediaActive} onClick={() => setConfirmDelete(true)}>Delete project</Button></div>}
+            <Button variant="outline" disabled={dirty || saving || mediaActive || organizationsActive} onClick={() => setConfirmDelete(true)}>Delete project</Button></div>}
       </CardContent></Card>}
       {confirmDelete && <ConfirmAction title="Permanently delete this project?" label="Delete permanently" destructive
         onClose={() => setConfirmDelete(false)} onConfirm={() => void deleteProject()}>
@@ -469,11 +472,11 @@ function EditorForm({ client, project, relationships, requestedSeries, isAdmin }
         event.preventDefault()
         if (blocker.state === 'blocked') blocker.reset()
       }}>
-        <h2 id="unsaved-title">{saving ? 'Save in progress' : mediaActive ? 'Leave during media work?' : 'Discard unsaved changes?'}</h2>
-        <p className="muted">{saving ? 'Wait for the save to finish before leaving.' : mediaActive ? 'Leaving can interrupt media work and discard unsaved project details.' : 'Changes since your last save will be lost.'}</p>
+        <h2 id="unsaved-title">{saving || organizationsActive ? 'Save in progress' : mediaActive ? 'Leave during media work?' : 'Discard unsaved changes?'}</h2>
+        <p className="muted">{saving || organizationsActive ? 'Wait for the save to finish before leaving.' : mediaActive ? 'Leaving can interrupt media work and discard unsaved project details.' : 'Changes since your last save will be lost.'}</p>
         <div className="editor-actions">
           <Button variant="outline" onClick={() => { if (blocker.state === 'blocked') blocker.reset() }}>Stay here</Button>
-          {!saving && <Button variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>Discard and leave</Button>}
+          {!saving && !organizationsActive && <Button variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>Discard and leave</Button>}
         </div>
       </dialog>
     </>

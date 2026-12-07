@@ -1,6 +1,6 @@
 # Content model
 
-Project is the primary content entity. The [core migration](../supabase/migrations/20261204061600_core_content_and_access.sql) defines six tables.
+Project is the primary content entity. The [core migration](../supabase/migrations/20261204061600_core_content_and_access.sql) defines the portfolio entities.
 
 | Table | Fields and relationships |
 | --- | --- |
@@ -10,6 +10,8 @@ Project is the primary content entity. The [core migration](../supabase/migratio
 | `projects` | Shared slug, bilingual titles and descriptions, optional bilingual BOUPROD involvement, one category, optional series, event date and optional end date, venue, location, attendance, featured flag, optional featured order, portfolio display order, status, and publication timestamp. |
 | `media_assets` | A reusable image, hosted video, or external YouTube video. Hosted records use bucket and object path, with optional original filename, MIME type and size. YouTube records use the provider and video ID. Dimensions, duration for videos, bilingual alt text, and credits are optional. Each hosted object or YouTube ID identifies one record. Image rows can also identify one immutable thumbnail and its byte size. The stored-byte total counts both objects. |
 | `project_media` | Links projects and media with a cover or gallery placement and display order. A project has at most one cover, which must be an image. The same asset can appear in both placements. Gallery saves assign consecutive `display_order` values, starting at zero. An asset can appear on multiple projects. |
+| `organizations` | Reusable organization name, optional HTTP(S) website, optional bilingual descriptions, optional image logo, status, homepage flag, and homepage order. Names are unique ignoring capitalization and surrounding spaces. |
+| `project_organizations` | One association per organization and project. The relationship can be client, sponsor, production partner, creative collaborator, or venue partner. Lower display order comes first, then organization ID. |
 
 Primary records have creation and update timestamps. Slugs use lowercase letters and digits separated by hyphens and are shared across languages. Preserve published slugs to avoid broken links until routing and redirects are agreed. Project involvement uses bilingual free text independent of the category. Dates, category, slug, media, and copy can be filled in over time on a draft. An end date requires an event date and cannot precede it. Attendance must be non-negative.
 
@@ -21,10 +23,12 @@ Projects and series start as drafts and may be published or archived. Publishing
 
 `is_featured` selects homepage candidates independently of publication status. `featured_order` is a zero-based position set by the Featured work manager. Newly featured projects without a position follow explicitly ordered entries, ordered by portfolio `display_order`, then slug and ID. Homepage edits leave portfolio order intact. Use anonymous RLS-backed project queries so hidden candidates are excluded before returning results.
 
+Organization homepage order uses `featured_order` with unpositioned entries last, then name and ID. An organization’s homepage order is independent of its project-specific placement. Draft and archived organizations are private. Published organizations appear publicly when featured or when linked to a public project.
+
 ## Deletion and media
 
-Administrators can permanently delete draft or archived projects through the admin. Deleting a project removes its link rows and preserves reusable assets and stored objects. Foreign keys prevent deletion of a referenced asset, category, or series. Category and series deletion requires an active administrator. Staff can change project associations before deletion. Public media metadata becomes visible when at least one visible project references it. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
+Administrators can permanently delete draft or archived projects through the admin. Deleting a project removes its link rows and preserves reusable assets and stored objects. Foreign keys prevent deletion of a referenced asset, category, or series. Category and series deletion requires an active administrator. Staff can change project associations before deletion. Organization deletion is restricted while any project references it. Deleting an unused organization preserves the logo asset and its stored variants. Public media metadata becomes visible when a visible project references it or a public organization uses it as its logo. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
 
 ## Deferred
 
-Partners, sponsors, testimonials, services, DJ sets, inquiries, homepage configuration, media uploads, video handling, and administration interfaces will be addressed in later phases. Category seed records, localized routes, and the final video strategy remain open.
+Testimonials, services, DJ sets, inquiries, additional homepage configuration, and large video handling remain open. Category seed records, localized routes, and the final video strategy remain open.

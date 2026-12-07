@@ -978,3 +978,290 @@ test('Featured work adds, orders and removes projects independently of the portf
     sql(`delete from projects where slug like '${key}-%'; delete from event_series where id='${series}'; delete from categories where id='${category}';`)
   }
 })
+
+test('Organization editor reuses transparent logos and protects publication, editing and deletion', async ({ page }) => {
+  test.setTimeout(75_000)
+  page.setDefaultTimeout(10000)
+  const marker = 'Organization fixture ' + randomUUID().slice(0, 8)
+  const name = fixture + '-logo.png'
+  const replacementName = fixture + '-replacement.png'
+  const replacement = randomUUID()
+  const replacementPath = `assets/${replacement}.png`
+  const project = randomUUID()
+  const category = randomUUID()
+  paths.add(replacementPath)
+  let id = ''
+  const bucket = anonymous.storage.from(mediaBucket)
+
+  await openLibrary(page, 'editor')
+  try {
+    await page.getByRole('link', { name: 'Partners & Clients', exact: true }).click()
+    await page.getByRole('link', { name: 'New organization' }).click()
+    await page.getByLabel('Organization name').fill(marker)
+    await page.getByLabel('Website', { exact: true }).fill('javascript:alert(1)')
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('alert')).toContainText('HTTP or HTTPS')
+    await page.getByLabel('Website', { exact: true }).fill('https://example.test/partner')
+    await page.getByLabel('English description').fill('English company copy')
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await page.getByLabel('French description').fill('Description française')
+
+    const png = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 120
+      canvas.height = 80
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#236897'
+      context.fillRect(20, 20, 80, 40)
+      return canvas.toDataURL().split(',')[1]
+    }), 'base64')
+    await page.getByLabel('Choose logo image').setInputFiles({ name, mimeType: 'image/png', buffer: png })
+    await expect(page.getByText('1 complete, 0 failed.')).toBeVisible()
+    await expect(page.getByText('Light background')).toBeVisible()
+    await expect(page.getByText('Dark background')).toBeVisible()
+    if (process.env.BOUPROD_ORG_SCREENSHOTS) {
+      await expect(page.locator('.logo-surfaces img')).toHaveCount(2)
+      for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+        expect(await page.locator('.logo-surfaces img').evaluateAll(images => images.every(image => {
+          const preview = image.parentElement!.getBoundingClientRect()
+          const bounds = image.getBoundingClientRect()
+          return bounds.top >= preview.top - 1 && bounds.bottom <= preview.bottom + 1
+        }))).toBe(true)
+        await page.locator('.logo-surfaces').screenshot({ path: `${process.env.BOUPROD_ORG_SCREENSHOTS}/logos-${width}.png` })
+      }
+      await page.setViewportSize({ width: 1280, height: 900 })
+    }
+    const asset = await editor.from('media_assets').select('id,object_path,thumbnail_object_path').eq('original_filename', name).single().throwOnError()
+    const original = asset.data!
+    const object = await editor.storage.from(mediaBucket).download(original.object_path!)
+    expect(object.error).toBeNull()
+    const bytes = Buffer.from(await object.data!.arrayBuffer()).toString('base64')
+    const alpha = await page.evaluate(async ({ bytes, type }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], { type }))
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const context = canvas.getContext('2d')!
+      context.drawImage(bitmap, 0, 0)
+      bitmap.close()
+      return [context.getImageData(0, 0, 1, 1).data[3], context.getImageData(40, 40, 1, 1).data[3]]
+    }, { bytes, type: object.data!.type })
+    expect(alpha).toEqual([0, 255])
+    await page.getByLabel('Include on the homepage').check()
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page.getByRole('heading', { name: marker, exact: true })).toBeVisible()
+    id = new URL(page.url()).pathname.split('/').at(-1)!
+    expect(id).toMatch(/^[a-f0-9-]{36}$/)
+    expect((await anonymous.from('organizations').select('id').eq('id', id)).data).toEqual([])
+    expect((await bucket.createSignedUrl(original.object_path!, 120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(original.thumbnail_object_path!, 120)).error).toBeTruthy()
+    await expect(page.getByRole('button', { name: 'Delete organization' })).toHaveCount(0)
+
+    await editor.storage.from(mediaBucket).upload(replacementPath, png, { contentType: 'image/png' })
+    sql(`insert into media_assets(id,media_type,storage_bucket,object_path,original_filename)
+      values ('${replacement}','image','${mediaBucket}','${replacementPath}','${replacementName}');`)
+    const choose = page.getByRole('button', { name: 'Select logo from Media Library' })
+    await choose.click()
+    const picker = page.getByRole('dialog')
+    await picker.getByRole('searchbox', { name: 'Search filenames' }).fill(replacementName)
+    await picker.getByRole('button', { name: replacementName, exact: true }).click()
+    await picker.getByRole('button', { name: 'Use logo' }).click()
+    await expect(page.getByText('Save your changes before changing publication status.')).toBeVisible()
+    await page.locator('main').getByRole('link', { name: 'Partners & Clients', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Discard unsaved changes?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    expect(sql(`select logo_asset_id from organizations where id='${id}';`)).toBe(replacement)
+    expect((await editor.storage.from(mediaBucket).download(original.object_path!)).error).toBeNull()
+    await page.getByRole('button', { name: 'Clear logo' }).click()
+    await expect(page.getByText('No logo selected.')).toBeVisible()
+    await choose.click()
+    await picker.getByRole('searchbox', { name: 'Search filenames' }).fill(name)
+    await picker.getByRole('button', { name, exact: true }).click()
+    await picker.getByRole('button', { name: 'Use logo' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Changes saved.')).toBeVisible()
+    await page.getByRole('button', { name: 'Publish organization', exact: true }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Organization published.')).toBeVisible()
+    const featured = await anonymous.from('organizations')
+      .select('id,logo:media_assets!organizations_logo_asset_id_fkey(object_path,thumbnail_object_path)')
+      .eq('id', id).eq('is_featured', true).order('featured_order', { nullsFirst: false }).order('name').throwOnError()
+    expect(featured.data).toEqual([{ id, logo: { object_path: original.object_path, thumbnail_object_path: original.thumbnail_object_path } }])
+    const old = await bucket.createSignedUrl(original.object_path!, 120)
+    expect(old.error).toBeNull()
+    expect((await bucket.createSignedUrl(original.thumbnail_object_path!, 120)).error).toBeNull()
+    expect((await bucket.createSignedUrl(replacementPath, 120)).error).toBeTruthy()
+
+    await page.getByLabel('Organization name').fill(marker + ' unsaved')
+    await administrator.from('organizations').update({ description_en: 'Concurrent change' }).eq('id', id).throwOnError()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(page.getByLabel('Organization name')).toHaveValue(marker + ' unsaved')
+    await page.reload()
+    await page.getByRole('button', { name: 'Archive organization' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Organization archived.')).toBeVisible()
+    expect((await bucket.createSignedUrl(original.object_path!, 120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(original.thumbnail_object_path!, 120)).error).toBeTruthy()
+    expect((await fetch(old.data!.signedUrl)).ok).toBe(true)
+
+    sql(`insert into categories(id,slug,name_en,name_fr) values ('${category}','${fixture}-org-shared','Test','Essai');
+      insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,status)
+        values ('${project}','${fixture}-org-shared','Test','Essai','Copy','Texte','${category}','published');
+      insert into project_media(project_id,media_asset_id,placement) values ('${project}','${original.id}','gallery');`)
+    expect((await bucket.createSignedUrl(original.object_path!, 120)).error).toBeNull()
+    expect((await bucket.createSignedUrl(original.thumbnail_object_path!, 120)).error).toBeNull()
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await openLibrary(page, 'admin')
+    await page.goto('/organizations/' + id)
+    await page.getByRole('button', { name: 'Delete organization' }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page).toHaveURL(/\/organizations$/)
+    expect((await editor.storage.from(mediaBucket).download(original.object_path!)).error).toBeNull()
+  } finally {
+    sql(`delete from projects where id='${project}'; delete from categories where id='${category}';
+      ${id ? `delete from organizations where id='${id}';` : `delete from organizations where name='${marker}';`}`)
+  }
+})
+
+test('Project organization roles are explicit, reusable and protected from stale edits', async ({ page }) => {
+  test.setTimeout(65_000)
+  page.setDefaultTimeout(10000)
+  const [organization, second, category, series, project, hidden] = Array.from({ length: 6 }, () => randomUUID())
+  const marker = 'Association fixture ' + organization.slice(0, 8)
+  const key = fixture + '-association'
+  sql(`begin;
+    insert into organizations(id,name,status) values ('${organization}','${marker} one','published'),('${second}','${marker} two','draft');
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${key}','Test','Essai');
+    insert into event_series(id,slug) values ('${series}','${key}');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,status)
+      values ('${project}','${key}-public','Public project','Projet public','Copy','Texte','${category}',null,'published'),
+        ('${hidden}','${key}-edition','Edition','Édition','Copy','Texte','${category}','${series}','published');
+    insert into project_organizations(project_id,organization_id,relationship) values ('${hidden}','${organization}','venue_partner');
+    commit;`)
+  const publicLinks = () => anonymous.from('project_organizations').select('project_id,relationship,organizations(name)')
+    .in('project_id', [project, hidden]).order('display_order').throwOnError()
+
+  try {
+    expect((await publicLinks()).data).toEqual([])
+    await openLibrary(page, 'editor')
+    await page.goto('/projects/' + project)
+    await page.getByLabel('Venue', { exact: true }).fill('Unsaved venue')
+    await page.getByText('Partners & Sponsors', { exact: true }).click()
+    const select = page.getByRole('button', { name: 'Select organization', exact: true })
+    const picker = page.getByRole('dialog')
+    for (const [name, relationship] of [[marker + ' one', 'sponsor'], [marker + ' two', 'client']]) {
+      await select.click()
+      await picker.getByRole('searchbox').fill(marker)
+      if (relationship === 'client') await expect(picker.getByRole('button', { name: 'Add ' + marker + ' one' })).toBeDisabled()
+      await picker.getByRole('button', { name: 'Add ' + name, exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Add association' })).toBeDisabled()
+      await page.getByLabel('Relationship', { exact: true }).selectOption(relationship)
+      await page.getByRole('button', { name: 'Add association' }).click()
+      await expect(page.getByRole('list', { name: 'Project organizations' }).getByText(name, { exact: true })).toBeVisible()
+    }
+    await expect(page.getByLabel('Venue', { exact: true })).toHaveValue('Unsaved venue')
+    expect((await publicLinks()).data).toEqual([{ project_id: project, relationship: 'sponsor', organizations: { name: marker + ' one' } }])
+    const sponsors = await anonymous.from('projects').select('slug,project_organizations!inner(relationship,organizations(name))')
+      .eq('slug', key + '-edition').eq('project_organizations.relationship', 'venue_partner').throwOnError()
+    expect(sponsors.data).toEqual([])
+
+    const links = page.getByRole('list', { name: 'Project organizations' }).getByRole('listitem')
+    await administrator.from('project_organizations').update({ relationship: 'production_partner' })
+      .eq('project_id', project).eq('organization_id', organization).throwOnError()
+    await page.getByRole('button', { name: `Move ${marker} two earlier` }).click()
+    await expect(page.getByText('Project organizations changed in another session.', { exact: false })).toBeVisible()
+    await expect(page.getByLabel(`Relationship for ${marker} one`)).toHaveValue('production_partner')
+    await page.getByRole('button', { name: `Move ${marker} two earlier` }).click()
+    await expect(links.first()).toContainText(marker + ' two')
+    await page.getByLabel(`Relationship for ${marker} one`).selectOption('sponsor')
+    await expect(page.getByText('Project organizations saved.')).toBeVisible()
+    await expect(page.getByLabel('Venue', { exact: true })).toHaveValue('Unsaved venue')
+    await page.getByRole('button', { name: `Remove ${marker} one from project` }).click()
+    await expect(links).toHaveCount(1)
+    expect(sql(`select relationship from project_organizations where project_id='${hidden}' and organization_id='${organization}';`)).toBe('venue_partner')
+    expect((await administrator.from('organizations').delete().eq('id', organization)).error?.code).toBe('23503')
+    expect((await editor.from('organizations').select('id').eq('id', organization)).data).toEqual([{ id: organization }])
+    expect((await publicLinks()).data).toEqual([])
+  } finally {
+    sql(`delete from projects where id in ('${project}','${hidden}'); delete from event_series where id='${series}';
+      delete from categories where id='${category}'; delete from organizations where id in ('${organization}','${second}');`)
+  }
+})
+
+test('Homepage organization selection orders published entries and keeps drafts private', async ({ page }) => {
+  test.setTimeout(55_000)
+  const ids = Array.from({ length: 3 }, () => randomUUID())
+  const marker = 'Homepage fixture ' + ids[0].slice(0, 8)
+  const names = ['one', 'two', 'three'].map(label => marker + ' ' + label)
+  const external = Number(sql('select count(*) from organizations where is_featured;'))
+  sql(`insert into organizations(id,name,status) values ${ids.map((id, i) =>
+    `('${id}','${names[i]}','${i === 2 ? 'draft' : 'published'}')`).join(',')};`)
+  const publicHomepage = () => anonymous.from('organizations').select('id,name,logo:media_assets!organizations_logo_asset_id_fkey(object_path)')
+    .in('id', ids).eq('is_featured', true).eq('status', 'published').order('featured_order', { nullsFirst: false }).order('name').order('id').throwOnError()
+  try {
+    await openLibrary(page, 'editor')
+    if (external) {
+      // The global reorder transaction is covered by pgTAP. Scope browser fixtures
+      // to these records when the user's homepage already has a selection.
+      await page.route('**/rest/v1/organizations?**', route => {
+        const url = new URL(route.request().url())
+        if (route.request().method() === 'GET') url.searchParams.set('id', `in.(${ids.join(',')})`)
+        return route.continue({ url: url.toString() })
+      })
+      await page.route('**/rest/v1/rpc/save_featured_organizations', route => {
+        const { desired_order: desired } = route.request().postDataJSON() as { desired_order: string[] }
+        expect(desired.every(id => ids.includes(id))).toBe(true)
+        sql(`update organizations set featured_order=null,is_featured=false where id in (${ids.map(id => "'" + id + "'").join(',')});
+          ${desired.map((id, index) => `update organizations set is_featured=true,featured_order=${index} where id='${id}';`).join('\n')}`)
+        return route.fulfill({ status: 204 })
+      })
+    }
+    await page.getByRole('link', { name: 'Partners & Clients', exact: true }).click()
+    const search = page.getByRole('searchbox', { name: 'Search organizations' })
+    await search.fill(names[0])
+    const cards = page.getByRole('list', { name: 'Organizations', exact: true }).getByRole('listitem')
+    await expect(cards).toHaveCount(1)
+    await page.getByLabel('Status', { exact: true }).selectOption('draft')
+    await expect(page.getByText('No matching organizations.')).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('published')
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(cards).toHaveCount(1)
+      const box = await cards.first().boundingBox()
+      expect(box?.width).toBeLessThanOrEqual(336)
+      expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_ORG_SCREENSHOTS) await page.locator('main').screenshot({ path: `${process.env.BOUPROD_ORG_SCREENSHOTS}/organizations-${width}.png` })
+    }
+    await page.getByRole('link', { name: 'Homepage organizations', exact: true }).click()
+    for (const name of names) {
+      await page.getByRole('button', { name: 'Add organization', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('searchbox').fill(marker)
+      await dialog.getByRole('button', { name: 'Add ' + name, exact: true }).click()
+      await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+    }
+    const entries = page.getByRole('list', { name: 'Featured organizations' }).getByRole('listitem')
+    await expect(entries).toHaveCount(3)
+    expect((await publicHomepage()).data?.map(row => row.id)).toEqual(ids.slice(0, 2))
+    await page.route('**/rest/v1/rpc/save_featured_organizations', route =>
+      route.fulfill({ status: 409, json: { code: '40001' } }), { times: 1 })
+    await page.getByRole('button', { name: `Move ${names[1]} earlier` }).click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(entries.first()).toContainText(names[0])
+    await page.getByRole('button', { name: `Move ${names[1]} earlier` }).click()
+    await expect(entries.first()).toContainText(names[1])
+    await page.reload()
+    await expect(entries.first()).toContainText(names[1])
+    expect((await publicHomepage()).data?.map(row => row.id)).toEqual([ids[1], ids[0]])
+    await page.getByRole('button', { name: `Remove ${names[1]} from homepage` }).click()
+    await expect(entries).toHaveCount(2)
+    expect((await publicHomepage()).data?.map(row => row.id)).toEqual([ids[0]])
+    expect(sql(`select status from organizations where id='${ids[2]}';`)).toBe('draft')
+  } finally {
+    sql(`delete from organizations where id in (${ids.map(id => "'" + id + "'").join(',')});`)
+  }
+})
