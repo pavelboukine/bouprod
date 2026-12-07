@@ -12,7 +12,7 @@ type OverviewData = { counts: number[]; projects: RecentProject[] }
 
 const metrics = [
   { label: 'Total projects', icon: FolderOpen },
-  { label: 'Published projects', icon: CheckCircle2 },
+  { label: 'Projects marked published', icon: CheckCircle2 },
   { label: 'Event series', icon: CalendarRange },
   { label: 'Media assets', icon: Images },
 ]

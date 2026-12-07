@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useBeforeUnload, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Save } from 'lucide-react'
+import { PublicationControls, Requirements } from '@/components/publication-controls'
+import { publicationRequirements } from '@/lib/publication'
+import type { PublicationStatus } from '@/lib/publication'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -222,6 +225,45 @@ function GroupForm({ client, kind, isAdmin, initial }: { client: AdminClient; ki
     }
   }
 
+  const requirements = publicationRequirements(record ? {
+    title_en: record.fields.english, title_fr: record.fields.french,
+    description_en: record.fields.description_en, description_fr: record.fields.description_fr,
+  } : {})
+  const ready = requirements.every(item => item.met)
+  const loadImpact = useCallback(async (signal: AbortSignal) => {
+    if (!id) throw new Error('Event series unavailable')
+    const { count, error } = await client.from('projects').select('id', { count: 'exact', head: true })
+      .eq('event_series_id', id).eq('status', 'published').abortSignal(signal)
+    if (error || count === null) throw new Error('Could not count published editions')
+    return count
+  }, [client, id])
+
+  async function changePublication(next: PublicationStatus, impact?: number) {
+    if (category || !record || impact === undefined || operation.current || seriesBusy || dirty || (next === 'published' && !ready)) return
+    operation.current = true
+    setPending(true)
+    setNotice('')
+    setError('')
+    try {
+      const { data, error } = await client.rpc('set_event_series_publication', {
+        target_series: record.id, expected_updated_at: record.updatedAt, next_status: next, expected_published_editions: impact,
+      }).abortSignal(AbortSignal.timeout(10000))
+      if (error?.code === '40001') setError(error.message.includes('Published editions') ?
+        'The published edition count changed. Open the action again to review the impact.' : 'The event series changed. Reopen it before changing publication status.')
+      else if (error?.code === '23514') setError('Publishing requires saved English and French titles and descriptions.')
+      else if (error || !data) setError('Could not change publication status. Try again.')
+      else {
+        setRecord(seriesRecord(data))
+        setNotice(next === 'published' ? 'Event series published.' : next === 'draft' ? 'Event series returned to draft.' : 'Event series archived.')
+      }
+    } catch {
+      setError('Could not change publication status. Try again.')
+    } finally {
+      operation.current = false
+      setPending(false)
+    }
+  }
+
   async function remove() {
     if (!isAdmin || !record || projectCount !== 0 || dirty || operation.current || seriesBusy) return
     deleteDialog.current?.close()
@@ -300,6 +342,14 @@ function GroupForm({ client, kind, isAdmin, initial }: { client: AdminClient; ki
         </CardContent></Card>
       </fieldset>
     </form>
+    {!category && <Card className="publication-panel taxonomy-editor"><CardContent>
+      <h2>Publishing readiness</h2>
+      <p className="muted">Required in the saved series</p>
+      <Requirements items={requirements} />
+      {record ? <PublicationControls subject="event series" status={status} dirty={dirty} ready={ready}
+        busy={pending || seriesBusy} loadImpact={loadImpact} onChange={(next, count) => void changePublication(next, count)} /> :
+        <p className="muted">Create the draft to enable publication actions.</p>}
+    </CardContent></Card>}
     {record && <div className="taxonomy-results">
       {!category && <SeriesProjects client={client} id={record.id} status={status} busy={pending}
         onBusy={setSeriesBusy} onAttached={() => setCountVersion(value => value + 1)} />}

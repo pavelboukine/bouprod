@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Check, Circle, Save } from 'lucide-react'
+import { ArrowLeft, Save } from 'lucide-react'
+import { ConfirmAction, PublicationControls, Requirements, VisibilityBadge } from '@/components/publication-controls'
+import { projectIsPublic, publicationRequirements } from '@/lib/publication'
+import type { PublicationStatus } from '@/lib/publication'
+import type { ProjectMedia as ProjectMediaData } from '@/media/project-media-query'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -36,7 +40,7 @@ function projectChanges(form: Fields, original: Fields): TablesUpdate<'projects'
   }))
 }
 
-export default function ProjectEditor({ client }: { client: AdminClient }) {
+export default function ProjectEditor({ client, isAdmin }: { client: AdminClient; isAdmin: boolean }) {
   const { id } = useParams()
   const { search } = useLocation()
   const [attempt, setAttempt] = useState(0)
@@ -75,7 +79,7 @@ export default function ProjectEditor({ client }: { client: AdminClient }) {
   if (value && typeof value !== 'string') {
     const requestedSeries = id ? null : new URLSearchParams(search).get('series')
     return <EditorForm key={id ?? 'new:' + (requestedSeries ?? '')} client={client} project={value.project}
-      relationships={value.relationships} requestedSeries={requestedSeries} />
+      relationships={value.relationships} requestedSeries={requestedSeries} isAdmin={isAdmin} />
   }
 
   return <section className="page-intro">
@@ -88,8 +92,8 @@ export default function ProjectEditor({ client }: { client: AdminClient }) {
   </section>
 }
 
-function EditorForm({ client, project, relationships, requestedSeries }: {
-  client: AdminClient; project: ProjectRecord | null; relationships: Relationships; requestedSeries: string | null
+function EditorForm({ client, project, relationships, requestedSeries, isAdmin }: {
+  client: AdminClient; project: ProjectRecord | null; relationships: Relationships; requestedSeries: string | null; isAdmin: boolean
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -109,7 +113,11 @@ function EditorForm({ client, project, relationships, requestedSeries }: {
   const [notice, setNotice] = useState(location.state?.draftCreated === true ? 'Draft created.' : '')
   const [saving, setSaving] = useState(false)
   const [mediaActive, setMediaActive] = useState(false)
-  const dirty = fields.some(field => form[field] !== (!record && field === 'event_series_id' ? initialSeries : original[field]))
+  const [media, setMedia] = useState<ProjectMediaData | null>(null)
+  const [featured, setFeatured] = useState(project?.is_featured ?? false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const featuredChanged = featured !== (record?.is_featured ?? false)
+  const dirty = featuredChanged || fields.some(field => form[field] !== (!record && field === 'event_series_id' ? initialSeries : original[field]))
   const seriesChanged = Boolean(record?.event_series_id && record.event_series_id !== form.event_series_id)
   const selectedSeries = options.series.find(item => item.id === form.event_series_id)
   const saveRedirect = useRef(false)
@@ -166,12 +174,63 @@ function EditorForm({ client, project, relationships, requestedSeries }: {
   const status = record?.status ?? 'draft'
   const slugLocked = status !== 'draft' || Boolean(record?.published_at)
   const generatedSlug = slugLocked || form.slug.trim() ? '' : suggestSlug(form.title_en)
+  const savedSeriesStatus = options.series.find(item => item.id === record?.event_series_id)?.status
+  const publicProject = projectIsPublic(status, record?.event_series_id ?? null, savedSeriesStatus)
   const requirements = [
-    { label: 'Valid saved slug', met: slugPattern.test(record?.slug ?? '') },
-    { label: 'Primary category', met: Boolean(form.category_id) },
-    { label: 'English title and description', met: Boolean(form.title_en.trim() && form.description_en.trim()) },
-    { label: 'French title and description', met: Boolean(form.title_fr.trim() && form.description_fr.trim()) },
+    { label: 'Valid saved page URL', met: slugPattern.test(record?.slug ?? '') },
+    { label: 'Primary category', met: Boolean(record?.category_id) },
+    ...publicationRequirements(record ?? {}),
   ]
+  const ready = requirements.every(item => item.met)
+
+  async function changePublication(next: PublicationStatus) {
+    if (!record || pending.current || dirty || mediaActive || (next === 'published' && !ready)) return
+    pending.current = true
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const { data, error } = await client.from('projects').update({ status: next })
+        .eq('id', record.id).eq('updated_at', record.updated_at).select().abortSignal(AbortSignal.timeout(10000)).maybeSingle()
+      if (error?.code === '23514') setError('Publishing requirements are incomplete. Review the saved project and try again.')
+      else if (error) setError('Could not change publication status. Try again.')
+      else if (!data) setError('The project changed in another session. Reopen it before changing publication status.')
+      else {
+        setRecord(data)
+        setNotice(next === 'published' ? 'Project published.' : next === 'draft' ? 'Project returned to draft.' : 'Project archived.')
+      }
+    } catch {
+      setError('Could not change publication status. Try again.')
+    } finally {
+      pending.current = false
+      setSaving(false)
+    }
+  }
+
+  async function deleteProject() {
+    if (!isAdmin || !record || status === 'published' || dirty || mediaActive || pending.current) return
+    setConfirmDelete(false)
+    pending.current = true
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const { data, error } = await client.from('projects').delete().eq('id', record.id)
+        .eq('updated_at', record.updated_at).neq('status', 'published').select('id')
+        .abortSignal(AbortSignal.timeout(10000)).maybeSingle()
+      if (error) setError('Could not delete this project. Try again.')
+      else if (!data) setError('The project changed or is no longer available. Reopen it before deleting.')
+      else {
+        saveRedirect.current = true
+        void navigate('/projects', { replace: true })
+      }
+    } catch {
+      setError('Could not delete this project. Try again.')
+    } finally {
+      pending.current = false
+      setSaving(false)
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -210,6 +269,10 @@ function EditorForm({ client, project, relationships, requestedSeries }: {
       slug: generatedSlug || form.slug,
       end_date: multiDay ? form.end_date : form.event_date,
     }, original)
+    if (featuredChanged) {
+      payload.is_featured = featured
+      if (!featured) payload.featured_order = null
+    }
     if (record && !Object.keys(payload).length) return
     pending.current = true
     setSaving(true)
@@ -246,6 +309,7 @@ function EditorForm({ client, project, relationships, requestedSeries }: {
       }
       const saved = toFields(result.data)
       setRecord(result.data)
+      setFeatured(result.data.is_featured)
       setOriginal(saved)
       setForm(saved)
       setNotice('Changes saved.')
@@ -282,11 +346,17 @@ function EditorForm({ client, project, relationships, requestedSeries }: {
         <div className="page-intro project-editor-heading">
           <div><h1>{title}</h1><Badge variant="outline" className="project-status" aria-label={`Current status: ${status}`}>{status}</Badge></div>
           <div className="editor-actions">
+            {record && <Button variant="outline" asChild><Link to={`/projects/${record.id}/preview`} target="_blank" rel="noopener">Preview saved project</Link></Button>}
             {dirty && <span className="muted">Unsaved changes</span>}
             <Button type="submit" disabled={saving || Boolean(record && !dirty && !generatedSlug)}><Save />{saving ? 'Saving…' : record ? 'Save changes' : 'Create draft'}</Button>
           </div>
         </div>
-        {status === 'published' && (!selectedSeries || selectedSeries.status === 'published') && <p className="editor-feedback">Saved changes affect publicly accessible content.</p>}
+        {record && <div className="publication-summary">
+          <VisibilityBadge status={status} seriesId={record.event_series_id} seriesStatus={savedSeriesStatus} />
+          {record.published_at && <p className="muted">Last published <time dateTime={record.published_at}>{new Date(record.published_at).toLocaleString('en-CA')}</time></p>}
+          {publicProject && <p className="muted">Saved changes affect publicly accessible content.</p>}
+          {status === 'published' && !publicProject && <p className="muted">This project is published but its event series keeps it hidden from visitors.</p>}
+        </div>}
         {notice && <p className="editor-feedback" role="status">{notice}</p>}
         {error && <p className="editor-feedback form-error" role="alert">{error}</p>}
         <fieldset disabled={saving} className="editor-panels">
@@ -360,17 +430,41 @@ function EditorForm({ client, project, relationships, requestedSeries }: {
               </label>
             </details>
           </CardContent></Card>
-          <Card><CardContent><h2>Publishing readiness</h2>
-            <ul className="editor-checklist">
-              {requirements.map(({ label, met }) => <li key={label}>{met ? <Check size={16} /> : <Circle size={16} />}<span className="sr-only">{met ? 'Complete: ' : 'Needed: '}</span>{label}</li>)}
-            </ul><p className="muted">Publication controls are planned for Phase 5.7.</p>
+          <Card><CardContent><h2>Featured work</h2>
+            <label className="editor-date-toggle relationship-help"><input type="checkbox" checked={featured} onChange={event => {
+              setFeatured(event.target.checked)
+              setNotice('')
+              setError('')
+            }} /> Include in Featured work</label>
+            <p className="muted">Only publicly visible projects from this selection appear on the public site.</p>
           </CardContent></Card>
         </fieldset>
       </form>
-      {record ? <ProjectMedia client={client} projectId={record.id} published={status === 'published' && (!record.event_series_id || options.series.some(item => item.id === record.event_series_id && item.status === 'published'))} onActivityChange={setMediaActive} /> :
+      <Card className="publication-panel"><CardContent>
+        <h2>Publishing readiness</h2>
+        <p className="muted">Required in the saved project</p>
+        <Requirements items={requirements} />
+        {media && (!media.cover || !media.gallery.length) && <p className="muted">
+          Recommended before publishing{!media.cover && !media.gallery.length ? ' — add a cover image and gallery.' : !media.cover ? ' — add a cover image.' : ' — add gallery media.'}
+        </p>}
+        {record ? <PublicationControls subject="project" status={status} dirty={dirty} ready={ready} busy={saving || mediaActive}
+          hiddenBySeries={Boolean(record.event_series_id && savedSeriesStatus !== 'published')} onChange={next => void changePublication(next)} /> :
+          <p className="muted">Create the draft to enable publication actions.</p>}
+      </CardContent></Card>
+      {record ? <ProjectMedia client={client} projectId={record.id} published={publicProject} onActivityChange={setMediaActive} onMediaChange={setMedia} /> :
         <Card className="project-media-panel"><CardContent><h2>Project media</h2>
           <p className="muted">Create the draft to add a cover or gallery.</p>
         </CardContent></Card>}
+      {isAdmin && record && <Card className="publication-panel"><CardContent>
+        <h2>Permanent deletion</h2>
+        {status === 'published' ? <p className="muted">Return this project to draft or archive it before deleting.</p> :
+          <div className="editor-section-heading"><p className="muted">Deletion removes the project and its media links. Library assets are kept.</p>
+            <Button variant="outline" disabled={dirty || saving || mediaActive} onClick={() => setConfirmDelete(true)}>Delete project</Button></div>}
+      </CardContent></Card>}
+      {confirmDelete && <ConfirmAction title="Permanently delete this project?" label="Delete permanently" destructive
+        onClose={() => setConfirmDelete(false)} onConfirm={() => void deleteProject()}>
+        <p>This removes the project and its associations. Media Library assets remain available.</p>
+      </ConfirmAction>}
       <dialog ref={dialog} className="editor-dialog" aria-labelledby="unsaved-title" onCancel={event => {
         event.preventDefault()
         if (blocker.state === 'blocked') blocker.reset()

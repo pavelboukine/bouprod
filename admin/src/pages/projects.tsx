@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ChevronLeft, ChevronRight, FolderOpen, Image, LayoutGrid, List, Plus, Search } from 'lucide-react'
+import { VisibilityBadge } from '@/components/publication-controls'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -31,7 +32,8 @@ function projectDetails(project: Project) {
 }
 
 function ProjectStatus({ project }: { project: Project }) {
-  return <Badge variant="outline" className="project-status">{project.status}</Badge>
+  return <div className="project-badges"><Badge variant="outline" className="project-status">{project.status}</Badge>
+    <VisibilityBadge status={project.status} seriesId={project.event_series_id} seriesStatus={project.event_series?.status} /></div>
 }
 
 function ProjectUpdated({ project }: { project: Project }) {
@@ -154,12 +156,12 @@ export default function Projects({ client }: { client: AdminClient }) {
   const filtered = Boolean(filters.search || filters.status || filters.category || filters.series || filters.featured)
   const loading = !queryFailed && (!data || !metadata || text.trim() !== filters.search)
   const start = filters.page * pageSize
-  const labels = ['Total projects', 'Published projects', 'Draft projects', 'Archived projects']
+  const labels = ['Total projects', 'Projects marked published', 'Draft projects', 'Archived projects']
 
   return (
     <>
       <div className="page-intro project-editor-heading"><div><h1>Projects</h1><p className="muted">Browse the BOUPROD portfolio and drafts.</p></div>
-        <Button asChild><Link to="/projects/new"><Plus /> New project</Link></Button>
+        <div className="editor-actions"><Button variant="outline" asChild><Link to="/projects/featured">Featured work</Link></Button><Button asChild><Link to="/projects/new"><Plus /> New project</Link></Button></div>
       </div>
       <section className="metric-grid" aria-label="Project totals" aria-busy={options === null}>
         {labels.map((label, index) => (

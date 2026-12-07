@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Image, Plus } from 'lucide-react'
 import type { QueryData } from '@supabase/supabase-js'
+import { VisibilityBadge } from '@/components/publication-controls'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -64,7 +65,7 @@ export function SeriesProjects({ client, id, status, busy, onBusy, onAttached }:
         else setResult({ page, attempt, count: response.count, rows: response.data })
       })
     return () => controller.abort()
-  }, [client, id, page, attempt])
+  }, [client, id, page, attempt, status])
 
   return <section className="project-results taxonomy-editions" aria-label="Associated projects">
     <div className="editor-section-heading">
@@ -87,7 +88,8 @@ export function SeriesProjects({ client, id, status, busy, onBusy, onAttached }:
           <CardContent className="project-tile-content">
             <h3><Link className="project-title-link" to={'/projects/' + project.id}>{projectTitle(project)}</Link></h3>
             <p className="muted">{projectDate(project)}</p>
-            <div className="project-badges"><Badge variant="outline" className="project-status">{project.status}</Badge></div>
+            <div className="project-badges"><Badge variant="outline" className="project-status">{project.status}</Badge>
+              <VisibilityBadge status={project.status} seriesId={id} seriesStatus={status} /></div>
           </CardContent>
         </Card></li>
       })}</ul>}

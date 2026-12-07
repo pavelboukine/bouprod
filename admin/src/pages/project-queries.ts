@@ -1,14 +1,15 @@
 import type { QueryData } from '@supabase/supabase-js'
 import type { AdminClient } from '@/lib/supabase'
+import { publicationStatuses } from '@/lib/publication'
 
 export const projectCover = 'cover:project_media(media_assets(id,media_type,storage_bucket,object_path,thumbnail_object_path,alt_text_en))'
 export const pageSize = 12
-export const statuses = ['published', 'draft', 'archived'] as const
+export { publicationStatuses as statuses }
 export const initialFilters = { search: '', status: '', category: '', series: '', featured: '', sort: 'updated', page: 0 }
 
-function projectQuery(client: AdminClient) {
+export function projectQuery(client: AdminClient) {
   return client.from('projects').select(
-    `id,title_en,title_fr,event_date,venue,status,is_featured,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr),${projectCover}`,
+    `id,title_en,title_fr,event_date,venue,status,is_featured,featured_order,display_order,slug,event_series_id,updated_at,categories(name_en,name_fr),event_series(slug,title_en,title_fr,status),${projectCover}`,
     { count: 'exact' },
   ).eq('cover.placement', 'cover')
 }
@@ -56,7 +57,7 @@ export async function fetchProjectRelationships(client: AdminClient, signal: Abo
 export async function fetchProjectOptions(client: AdminClient, signal: AbortSignal) {
   const [relationships, ...totals] = await Promise.all([
     fetchProjectRelationships(client, signal),
-    ...['', ...statuses].map(status => {
+    ...['', ...publicationStatuses].map(status => {
       const query = client.from('projects').select('id', { count: 'exact', head: true })
       return (status ? query.eq('status', status) : query).abortSignal(signal)
     }),

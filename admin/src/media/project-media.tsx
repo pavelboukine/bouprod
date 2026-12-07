@@ -9,35 +9,19 @@ import { AssetPreview } from './asset-preview'
 import { MediaPicker } from './media-picker'
 import { UploadQueue } from './upload-queue'
 
-type Asset = Tables<'media_assets'>
-type ProjectMedia = { cover: Asset | null; gallery: Asset[] }
+import { readProjectMedia } from './project-media-query'
+import type { ProjectMedia as ProjectMediaData } from './project-media-query'
 
-async function readMedia(client: AdminClient, projectId: string, signal: AbortSignal) {
-  const media: ProjectMedia = { cover: null, gallery: [] }
-  const size = 200
-  for (let offset = 0; ; offset += size) {
-    const result = await client.from('project_media').select('placement,media_assets(*)')
-      .eq('project_id', projectId).order('display_order').order('media_asset_id').order('placement')
-      .range(offset, offset + size - 1).abortSignal(signal)
-    if (offset && result.status === 416) return media
-    if (result.error || result.data.some(link => !link.media_assets)) throw new Error('Project media is unavailable.')
-    for (const link of result.data) {
-      if (!link.media_assets) continue
-      if (link.placement === 'cover') media.cover = link.media_assets
-      else media.gallery.push(link.media_assets)
-    }
-    if (result.data.length < size) return media
-  }
-}
+type Asset = Tables<'media_assets'>
 
 function filename(asset: Asset) {
   return asset.original_filename || (asset.media_type === 'external_video' ? 'External video' : 'Untitled asset')
 }
 
-export function ProjectMedia({ client, projectId, published, onActivityChange }: {
-  client: AdminClient; projectId: string; published: boolean; onActivityChange: (active: boolean) => void
+export function ProjectMedia({ client, projectId, published, onActivityChange, onMediaChange }: {
+  client: AdminClient; projectId: string; published: boolean; onActivityChange: (active: boolean) => void; onMediaChange: (media: ProjectMediaData | null) => void
 }) {
-  const [media, setMedia] = useState<ProjectMedia | null>(null)
+  const [media, setMedia] = useState<ProjectMediaData | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [reload, setReload] = useState(0)
   const [waiting, setWaiting] = useState(0)
@@ -58,7 +42,7 @@ export function ProjectMedia({ client, projectId, published, onActivityChange }:
 
   useEffect(() => {
     const controller = new AbortController()
-    void readMedia(client, projectId, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])).then(
+    void readProjectMedia(client, projectId, AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])).then(
       data => { if (!controller.signal.aborted) { setMedia(data); setLoadFailed(false) } },
       () => { if (!controller.signal.aborted) setLoadFailed(true) },
     )
@@ -70,14 +54,16 @@ export function ProjectMedia({ client, projectId, published, onActivityChange }:
     return () => onActivityChange(false)
   }, [uploadActive, busy, onActivityChange])
 
-  function save(change: (current: ProjectMedia) => ProjectMedia, observed?: ProjectMedia) {
+  useEffect(() => { onMediaChange(media) }, [media, onMediaChange])
+
+  function save(change: (current: ProjectMediaData) => ProjectMediaData, observed?: ProjectMediaData) {
     const controller = lifetime.current
     setWaiting(count => count + 1)
     setMessage('')
     const task = serial.current.then(async () => {
       controller?.signal.throwIfAborted()
       const signal = AbortSignal.any([controller?.signal ?? new AbortController().signal, AbortSignal.timeout(12000)])
-      const before = observed ?? await readMedia(client, projectId, signal)
+      const before = observed ?? await readProjectMedia(client, projectId, signal)
       const after = change(before)
       const { error } = await client.rpc('save_project_media', {
         target_project: projectId,
@@ -88,7 +74,7 @@ export function ProjectMedia({ client, projectId, published, onActivityChange }:
       }).abortSignal(signal)
       if (controller?.signal.aborted) return
       if (error?.code === '40001') {
-        setMedia(await readMedia(client, projectId, signal).catch(() => before))
+        setMedia(await readProjectMedia(client, projectId, signal).catch(() => before))
         throw new Error('Project media changed in another session. Review the refreshed gallery and try again.')
       }
       if (error) throw new Error('Could not save project media. Try again.')
@@ -98,12 +84,12 @@ export function ProjectMedia({ client, projectId, published, onActivityChange }:
     return task.finally(() => { if (!controller?.signal.aborted) setWaiting(count => count - 1) })
   }
 
-  function edit(change: (current: ProjectMedia) => ProjectMedia) {
+  function edit(change: (current: ProjectMediaData) => ProjectMediaData) {
     if (busy || !media) return
     void save(change, media).catch(error => setMessage(error instanceof Error ? error.message : 'Could not save project media.'))
   }
 
-  function append(current: ProjectMedia, assets: Asset[]) {
+  function append(current: ProjectMediaData, assets: Asset[]) {
     const linked = new Set(current.gallery.map(asset => asset.id))
     return { ...current, gallery: [...current.gallery, ...assets.filter(asset => !linked.has(asset.id))] }
   }

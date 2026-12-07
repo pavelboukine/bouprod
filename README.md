@@ -79,7 +79,9 @@ The admin [Projects page](http://127.0.0.1:5174/projects) is available to active
 
 Select **New project** and then **Create draft** to save a draft, even when its fields are incomplete. Open a project from the list, grid, or overview to edit it. Switch between English and French in **Bilingual content** and use **Save changes** to save both languages together. The editor defaults to a single event date. Enable **Multi-day event** to set a separate end date. On save, a draft with no page URL uses its English title, with a numeric suffix if needed. Use **Advanced settings → Page URL** for a custom draft address. Saving a published project preserves its URL. Public visibility also depends on the status of its event series, if it has one. If someone else saved the project first, the editor keeps your inputs and asks you to reopen the project before trying again.
 
-The editor shows publication readiness. Publishing, archiving, featuring, and deletion are planned for Phase 5.7.
+Save changes before using the publication controls. The checklist requires a saved page URL, primary category, and complete English and French titles and descriptions. A cover and gallery are recommended. Publish, return to draft, archive, or republish without changing the saved URL or media links. **Preview saved project** opens a staff-only bilingual preview. An administrator can permanently delete a draft or archived project after confirmation. Its project links are removed and the library assets are kept.
+
+Use **Featured work** on the Projects page to add, remove and reorder homepage selections. The project editor also lets you include or remove the current project. Staff can prepare featured selections while drafts are private. Only publicly visible published projects appear in the public selection.
 
 Create or open a saved project and use **Project media** to upload multiple files or attach existing assets from the searchable Media Library picker. Uploads are registered in the library first and then added to the gallery. If attachment fails, use **Retry attachment**. After leaving the page, find the registered asset in the picker.
 
@@ -91,7 +93,7 @@ Run `npm test -- --grep 'Projects|Project editor|Project media'` from `admin/` f
 
 Use **Categories** to add English and French names and choose a display order. Lower numbers appear first. A new category gets a page URL from its name, while renaming keeps the saved URL. The list shows how many projects use each category.
 
-Use **Event series** to search both languages, filter by status, and open or create a series. New series start as drafts and can be incomplete. Edit the two languages under **Bilingual content** and use **Save changes**. Open **Advanced settings** to see the page URL. Draft series can change it.
+Use **Event series** to search both languages, filter by status, and open or create a series. New series start as drafts and can be incomplete. Edit the two languages under **Bilingual content** and use **Save changes**. Open **Advanced settings** to see the page URL. Draft series can change it. Publish a series after both titles and descriptions are saved. Before staff confirm a visibility change, the editor shows the number of published editions affected. Their own statuses and media associations are kept.
 
 A saved series lists its editions newest first by event date. **New project** opens the project editor with the series selected. **Associate existing project** adds a standalone project. To move an existing edition, open its project editor, choose the new series, and confirm the change before saving. A published project linked to a draft or archived series stays hidden from the public.
 

@@ -654,3 +654,327 @@ test('Concurrent project-media saves serialize and expose associations only thro
     sql(`delete from projects where id='${project}'; delete from categories where id='${category}';`)
   }
 })
+
+test('Publishing supports saved bilingual previews, project lifecycle and safe deletion', async ({ page }) => {
+  test.setTimeout(70_000)
+  page.setDefaultTimeout(10000)
+  const category = randomUUID()
+  const id = randomUUID()
+  const cover = randomUUID()
+  const gallery = randomUUID()
+  const key = fixture + '-publication'
+  const title = 'Publication fixture ' + id.slice(0, 8)
+  const coverPath = `assets/${cover}.png`
+  const galleryPath = `assets/${gallery}.png`
+  paths.add(coverPath)
+  paths.add(galleryPath)
+  const publishedTime = () => sql(`select coalesce(published_at::text,'') from projects where id='${id}';`)
+  const visibility = () => anonymous.from('projects').select('id').eq('slug', key).throwOnError()
+  const object = anonymous.storage.from(mediaBucket)
+
+  await page.goto(`/projects/${id}/preview`)
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await openLibrary(page, 'editor')
+  const asset = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 400
+    canvas.height = 300
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#416062'
+    context.fillRect(0, 0, 400, 300)
+    return canvas.toDataURL().split(',')[1]
+  }), 'base64')
+  for (const path of [coverPath, galleryPath]) {
+    expect((await editor.storage.from(mediaBucket).upload(path, asset, { contentType: 'image/png' })).error).toBeNull()
+  }
+  sql(`begin;
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${fixture}-publication','Publication test','Publication');
+    insert into projects(id,slug,title_en,category_id,event_date,end_date,location,attendance)
+      values ('${id}','${key}','${title}','${category}','2026-09-01','2026-09-03','Ottawa',125);
+    insert into media_assets(id,media_type,storage_bucket,object_path,alt_text_en,alt_text_fr)
+      values ('${cover}','image','${mediaBucket}','${coverPath}','Cover artwork','Image de couverture'),
+        ('${gallery}','image','${mediaBucket}','${galleryPath}','Gallery artwork','Image de galerie');
+    insert into project_media(project_id,media_asset_id,placement,display_order)
+      values ('${id}','${cover}','cover',0), ('${id}','${gallery}','gallery',0), ('${id}','${cover}','gallery',1);
+    commit;`)
+  try {
+    await page.goto(`/projects/${id}`)
+    const publish = page.getByRole('button', { name: 'Publish project', exact: true })
+    await expect(publish).toBeDisabled()
+    expect((await editor.from('projects').update({ status: 'published' }).eq('id', id)).error?.code).toBe('23514')
+    await page.getByLabel('English description', { exact: true }).fill('Saved English description')
+    await page.getByLabel('BOUPROD involvement (English)').fill('Production')
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await page.getByLabel('French title', { exact: true }).fill('Projet de vérification')
+    await page.getByLabel('French description', { exact: true }).fill('Description française sauvegardée')
+    await page.getByLabel('BOUPROD involvement (French)').fill('Réalisation')
+    await expect(publish).toBeDisabled()
+    await expect(page.getByText('Save your changes before changing publication status.')).toBeVisible()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(publish).toBeEnabled()
+    await page.getByLabel('Include in Featured work').check()
+    await expect(publish).toBeDisabled()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(publish).toBeEnabled()
+    expect(sql(`select status || '|' || is_featured from projects where id='${id}';`)).toBe('draft|true')
+    expect((await visibility()).data).toEqual([])
+    expect((await object.createSignedUrl(coverPath,120)).error).toBeTruthy()
+
+    const popup = page.waitForEvent('popup')
+    await page.getByRole('link', { name: 'Preview saved project' }).click()
+    const preview = await popup
+    try {
+      await expect(preview.getByRole('heading', { name: 'Administration preview' })).toBeVisible()
+      await expect(preview.getByRole('heading', { name: title })).toBeVisible()
+      await expect(preview.getByText('Saved English description')).toBeVisible()
+      await expect(preview.getByText('Ottawa', { exact: false })).toBeVisible()
+      await expect(preview.getByText('Production', { exact: true })).toBeVisible()
+      await expect(preview.getByText('125', { exact: false })).toBeVisible()
+      await preview.getByRole('button', { name: 'French' }).click()
+      await expect(preview.getByRole('heading', { name: 'Projet de vérification' })).toBeVisible()
+      await expect(preview.getByText('Description française sauvegardée')).toBeVisible()
+      const galleryPreview = preview.getByRole('list', { name: 'Galerie' })
+      await galleryPreview.getByRole('listitem').first().scrollIntoViewIfNeeded()
+      const images = galleryPreview.getByRole('img')
+      await expect(images.nth(0)).toHaveAttribute('alt', 'Image de galerie')
+      await expect(images.nth(1)).toHaveAttribute('alt', 'Image de couverture')
+      await expect.poll(() => images.first().evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(400)
+      for (const width of [1440, 1024, 390]) {
+        await preview.setViewportSize({ width, height: 950 })
+        expect(await preview.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+        if (process.env.BOUPROD_PUBLICATION_SCREENSHOTS) {
+          await preview.locator('main').screenshot({ path: `${process.env.BOUPROD_PUBLICATION_SCREENSHOTS}/preview-${width}.png` })
+        }
+      }
+    } finally {
+      await preview.close()
+    }
+    await publish.click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project published.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Last published', { exact: false })).toBeVisible()
+    const first = publishedTime()
+    expect(first).toBeTruthy()
+    expect((await visibility()).data).toEqual([{ id }])
+    const signed = await object.createSignedUrl(coverPath, 120)
+    expect(signed.error).toBeNull()
+
+    await page.getByRole('button', { name: 'Return to draft' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project returned to draft.')).toBeVisible()
+    expect(publishedTime()).toBe(first)
+    expect((await visibility()).data).toEqual([])
+    expect((await object.createSignedUrl(coverPath, 120)).error).toBeTruthy()
+    expect((await fetch(signed.data!.signedUrl)).ok).toBe(true)
+    await page.getByRole('button', { name: 'Archive project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project archived.')).toBeVisible()
+    expect(publishedTime()).toBe(first)
+
+    const version = sql(`select updated_at::text from projects where id='${id}';`)
+    const writes = await Promise.all([editor, administrator].map(client => client.from('projects').update({ status: 'published' })
+      .eq('id', id).eq('updated_at', version).select('id')))
+    expect(writes.every(response => response.error === null)).toBe(true)
+    expect(writes.map(response => response.data!.length).sort()).toEqual([0, 1])
+    await page.getByRole('button', { name: 'Republish project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    expect(publishedTime()).not.toBe(first)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Delete project' })).toHaveCount(0)
+    expect((await editor.from('projects').delete().eq('id', id).select('id')).data).toEqual([])
+
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await openLibrary(page, 'admin')
+    await page.goto(`/projects/${id}`)
+    await expect(page.getByText('Return this project to draft or archive it before deleting.')).toBeVisible()
+    await page.getByRole('button', { name: 'Archive project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project archived.')).toBeVisible()
+    const archivedAt = publishedTime()
+    await page.getByRole('button', { name: 'Republish project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(page.getByText('Project published.', { exact: true })).toBeVisible()
+    expect(publishedTime()).not.toBe(archivedAt)
+    expect(sql(`select slug from projects where id='${id}';`)).toBe(key)
+    await page.getByRole('button', { name: 'Archive project' }).click()
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete project', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page).toHaveURL(/\/projects$/)
+    expect(sql(`select count(*) from project_media where project_id='${id}';`)).toBe('0')
+    expect(sql(`select count(*) from media_assets where id in ('${cover}','${gallery}');`)).toBe('2')
+    expect((await editor.storage.from(mediaBucket).download(coverPath)).error).toBeNull()
+  } finally {
+    sql(`delete from projects where id='${id}'; delete from categories where id='${category}';`)
+  }
+})
+
+test('Event series publication confirms impact and changes edition REST and Storage visibility', async ({ page }) => {
+  test.setTimeout(55_000)
+  page.setDefaultTimeout(10000)
+  const [category, series, edition, lateEdition, media] = Array.from({ length: 5 }, () => randomUUID())
+  const path = await put(editor)
+  const marker = 'Series publication ' + series.slice(0, 8)
+  const slug = fixture + '-visibility-series'
+  sql(`begin;
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${slug}','Series test','Série');
+    insert into event_series(id,slug,title_en,title_fr,description_en,description_fr) values
+      ('${series}','${slug}','${marker}','Série','Series copy','Texte');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,status,is_featured)
+      values ('${edition}','${slug}-edition','Edition','Édition','Copy','Texte','${category}','${series}','published',true),
+        ('${lateEdition}','${slug}-late','Another edition','Édition 2','Copy','Texte','${category}','${series}','draft',true);
+    insert into media_assets(id,media_type,storage_bucket,object_path) values ('${media}','image','${mediaBucket}','${path}');
+    insert into project_media(project_id,media_asset_id,placement) values ('${edition}','${media}','cover');
+    commit;`)
+  const featured = () => anonymous.from('projects').select('id').eq('event_series_id', series).eq('is_featured', true)
+    .order('featured_order', { nullsFirst: false }).order('display_order').order('slug').order('id').throwOnError()
+  const object = anonymous.storage.from(mediaBucket)
+  try {
+    await openLibrary(page, 'editor')
+    await page.goto(`/event-series/${series}`)
+    await expect(page.getByText('Hidden by series', { exact: true })).toBeVisible()
+    expect((await featured()).data).toEqual([])
+    expect((await object.createSignedUrl(path,120)).error).toBeTruthy()
+    await page.getByRole('button', { name: 'Publish event series', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('1 published edition will become publicly visible.')
+    await editor.from('projects').update({ status: 'published' }).eq('id', lateEdition).throwOnError()
+    await dialog.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByRole('alert')).toContainText('edition count changed')
+    await page.getByRole('button', { name: 'Publish event series', exact: true }).click()
+    await expect(dialog).toContainText('2 published editions')
+    await dialog.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByText('Event series published.', { exact: true })).toBeVisible()
+    expect((await featured()).data).toEqual([{ id: edition }, { id: lateEdition }])
+    expect((await anonymous.from('media_assets').select('id').eq('id', media)).data).toEqual([{ id: media }])
+    const signed = await object.createSignedUrl(path, 120)
+    expect(signed.error).toBeNull()
+
+    await page.getByRole('button', { name: 'Return to draft' }).click()
+    await expect(dialog).toContainText('2 published editions will be hidden')
+    await dialog.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByText('Event series returned to draft.')).toBeVisible()
+    expect((await featured()).data).toEqual([])
+    await page.getByRole('button', { name: 'Archive event series' }).click()
+    await expect(dialog).toContainText('2 published editions will remain hidden')
+    await dialog.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByText('Event series archived.')).toBeVisible()
+    expect((await anonymous.from('media_assets').select('id').eq('id', media)).data).toEqual([])
+    expect((await object.createSignedUrl(path,120)).error).toBeTruthy()
+    expect((await fetch(signed.data!.signedUrl)).ok).toBe(true)
+    expect(sql(`select count(*) from projects where event_series_id='${series}' and status='published';`)).toBe('2')
+    await page.getByRole('button', { name: 'Republish event series' }).click()
+    await expect(dialog).toContainText('2 published editions will become publicly visible.')
+    await dialog.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByText('Event series published.', { exact: true })).toBeVisible()
+    expect((await featured()).data).toEqual([{ id: edition }, { id: lateEdition }])
+  } finally {
+    sql(`delete from projects where id in ('${edition}','${lateEdition}');
+      delete from event_series where id='${series}'; delete from categories where id='${category}';`)
+  }
+})
+
+test('Featured work adds, orders and removes projects independently of the portfolio', async ({ page }) => {
+  test.setTimeout(50_000)
+  const [category, series, first, second, draft, hidden] = Array.from({ length: 6 }, () => randomUUID())
+  const key = fixture + '-featured'
+  const coverId = randomUUID()
+  const coverPath = `assets/${coverId}.png`
+  const thumbnailPath = `assets/${coverId}.thumb.png`
+  paths.add(coverPath)
+  paths.add(thumbnailPath)
+  const marker = 'Featured fixture ' + first.slice(0, 8)
+  const external = Number(sql('select count(*) from projects where is_featured;'))
+  sql(`begin;
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${key}','Featured test','Sélection');
+    insert into event_series(id,slug,title_en) values ('${series}','${key}','Hidden series');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,status,display_order)
+      values ('${first}','${key}-first','${marker} first','Projet','Copy','Texte','${category}',null,'published',10),
+        ('${second}','${key}-second','${marker} second','Projet','Copy','Texte','${category}',null,'published',20),
+        ('${draft}','${key}-draft','${marker} draft',null,null,null,null,null,'draft',30),
+        ('${hidden}','${key}-hidden','${marker} hidden','Projet','Copy','Texte','${category}','${series}','published',40);
+    commit;`)
+  const names = ['first', 'second', 'draft', 'hidden'].map(label => marker + ' ' + label)
+  const anonymousFeatured = () => anonymous.from('projects').select('id').like('slug', key + '-%').eq('is_featured', true)
+    .order('featured_order', { nullsFirst: false }).order('display_order').order('slug').order('id').throwOnError()
+  try {
+    await openLibrary(page, 'editor')
+    const thumbnail = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 160
+      canvas.height = 90
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#4e3b63'
+      context.fillRect(0, 0, 160, 90)
+      return canvas.toDataURL().split(',')[1]
+    }), 'base64')
+    for (const path of [coverPath, thumbnailPath]) {
+      expect((await editor.storage.from(mediaBucket).upload(path, thumbnail, { contentType: 'image/png' })).error).toBeNull()
+    }
+    sql(`insert into media_assets(id,media_type,storage_bucket,object_path,thumbnail_object_path,thumbnail_size_bytes)
+      values ('${coverId}','image','${mediaBucket}','${coverPath}','${thumbnailPath}',${thumbnail.length});
+      insert into project_media(project_id,media_asset_id,placement) values ('${first}','${coverId}','cover');`)
+    if (external) {
+      // Keep this browser fixture isolated when a workspace already has a curated selection.
+      // The transaction itself is independently exercised by pgTAP against the full selection.
+      const ids = [first, second, draft, hidden]
+      await page.route('**/rest/v1/projects?**', route => {
+        const url = new URL(route.request().url())
+        if (route.request().method() === 'GET') url.searchParams.set('id', `in.(${ids.join(',')})`)
+        return route.continue({ url: url.toString() })
+      })
+      await page.route('**/rest/v1/rpc/save_featured_projects', route => {
+        const { desired_order: desired } = route.request().postDataJSON() as { desired_order: string[] }
+        expect(desired.every(id => ids.includes(id))).toBe(true)
+        sql(`update projects set featured_order=null,is_featured=false where id in (${ids.map(id => "'" + id + "'").join(',')});
+          ${desired.map((id, index) => `update projects set is_featured=true,featured_order=${index} where id='${id}';`).join('\n')}`)
+        return route.fulfill({ status: 204 })
+      })
+    }
+    await page.getByRole('link', { name: 'Projects', exact: true }).click()
+    await page.getByRole('link', { name: 'Featured work', exact: true }).click()
+    for (const name of names) {
+      await page.getByRole('button', { name: 'Add project', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('searchbox').fill(marker)
+      await dialog.getByRole('button', { name: `Add ${name} to Featured work`, exact: true }).click()
+      await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+    }
+    const entries = page.getByRole('list', { name: 'Featured projects' }).getByRole('listitem')
+    await expect(entries).toHaveCount(4)
+    const image = entries.first().locator('img')
+    await expect(image).toHaveAttribute('src', new RegExp(coverId + '\\.thumb\\.png'))
+    await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(160)
+    await expect(entries.nth(2)).toContainText('Private')
+    await expect(entries.nth(3)).toContainText('Hidden by series')
+    expect((await anonymousFeatured()).data).toEqual([{ id: first }, { id: second }])
+
+    await page.route('**/rest/v1/rpc/save_featured_projects', route =>
+      route.fulfill({ status: 409, json: { code: '40001' } }), { times: 1 })
+    await page.getByRole('button', { name: `Move ${names[1]} earlier` }).click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(entries.first()).toContainText(names[0])
+    await page.getByRole('button', { name: `Move ${names[1]} earlier` }).click()
+    await expect(entries.first()).toContainText(names[1])
+    expect((await anonymousFeatured()).data).toEqual([{ id: second }, { id: first }])
+    expect(sql(`select string_agg(display_order::text,',' order by display_order) from projects where slug like '${key}-%';`)).toBe('10,20,30,40')
+
+    await page.reload()
+    await expect(entries.first()).toContainText(names[1])
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 950 })
+      expect(await page.locator('body').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_PUBLICATION_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_PUBLICATION_SCREENSHOTS}/featured-${width}.png` })
+      }
+    }
+    await page.getByRole('button', { name: `Remove ${names[1]} from Featured work` }).click()
+    await expect(entries).toHaveCount(3)
+    expect((await anonymousFeatured()).data).toEqual([{ id: first }])
+    expect(sql(`select status from projects where id='${second}';`)).toBe('published')
+  } finally {
+    sql(`delete from projects where slug like '${key}-%'; delete from event_series where id='${series}'; delete from categories where id='${category}';`)
+  }
+})

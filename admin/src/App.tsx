@@ -13,6 +13,8 @@ const MediaLibrary = lazy(() => import('@/pages/media-library'))
 const Projects = lazy(() => import('@/pages/projects'))
 const PortfolioGroups = lazy(() => import('@/pages/portfolio-groups'))
 const PortfolioGroupEditor = lazy(() => import('@/pages/portfolio-group-editor'))
+const FeaturedWork = lazy(() => import('@/pages/featured-work'))
+const ProjectPreview = lazy(() => import('@/pages/project-preview'))
 const ProjectEditor = lazy(() => import('@/pages/project-editor'))
 
 function AccessLoading() {
@@ -69,8 +71,10 @@ function AdminRoutes({ client }: { client: AdminClient }) {
         <Route index element={<Overview client={client} />} />
         <Route path="media" element={<MediaLibrary client={client} />} />
         <Route path="projects" element={<Projects client={client} />} />
-        <Route path="projects/new" element={<ProjectEditor client={client} />} />
-        <Route path="projects/:id" element={<ProjectEditor client={client} />} />
+        <Route path="projects/featured" element={<FeaturedWork client={client} />} />
+        <Route path="projects/:id/preview" element={<ProjectPreview client={client} />} />
+        <Route path="projects/new" element={<ProjectEditor client={client} isAdmin={isAdmin} />} />
+        <Route path="projects/:id" element={<ProjectEditor client={client} isAdmin={isAdmin} />} />
         <Route path="categories" element={<PortfolioGroups key="categories" client={client} kind="category" />} />
         <Route path="categories/new" element={<PortfolioGroupEditor client={client} kind="category" isAdmin={isAdmin} />} />
         <Route path="categories/:id" element={<PortfolioGroupEditor client={client} kind="category" isAdmin={isAdmin} />} />

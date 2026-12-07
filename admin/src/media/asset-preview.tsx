@@ -4,11 +4,11 @@ import type { Tables } from '@/lib/database.types'
 import { getMediaUrl } from '@/lib/media-delivery'
 import type { AdminClient } from '@/lib/supabase'
 
-type Asset = Pick<Tables<'media_assets'>, 'media_type' | 'storage_bucket' | 'object_path' | 'thumbnail_object_path' | 'alt_text_en'>
+type Asset = Pick<Tables<'media_assets'>, 'media_type' | 'storage_bucket' | 'object_path' | 'thumbnail_object_path' | 'alt_text_en'> & Partial<Pick<Tables<'media_assets'>, 'alt_text_fr'>>
 
-export function AssetPreview({ client, asset, detail = false, thumbnailOnly = false }: { client: AdminClient; asset: Asset; detail?: boolean; thumbnailOnly?: boolean }) {
+export function AssetPreview({ client, asset, detail = false, thumbnailOnly = false, lazyDetail = false, language = 'en' }: { client: AdminClient; asset: Asset; detail?: boolean; thumbnailOnly?: boolean; lazyDetail?: boolean; language?: 'en' | 'fr' }) {
   const root = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(detail)
+  const [visible, setVisible] = useState(detail && !lazyDetail)
   const [attempt, setAttempt] = useState(0)
   const [signed, setSigned] = useState<{ url: string; expiresAt: number; attempt: number } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -56,7 +56,7 @@ export function AssetPreview({ client, asset, detail = false, thumbnailOnly = fa
   return (
     <div ref={root} className={detail ? 'media-preview detail' : 'project-cover media-preview'}>
       {image && signed && !failed ? (
-        <img key={signed.attempt} src={signed.url} alt={detail ? asset.alt_text_en ?? '' : ''} loading={detail ? 'eager' : 'lazy'}
+        <img key={signed.attempt} src={signed.url} alt={detail ? asset[`alt_text_${language}`] ?? '' : ''} loading={detail && !lazyDetail ? 'eager' : 'lazy'}
           onError={() => renew()} onLoad={() => { retried.current = false }} />
       ) : video && signed && !failed ? (
         <video src={signed.url} controls preload="metadata" aria-label="Video preview"
@@ -75,7 +75,7 @@ export function AssetPreview({ client, asset, detail = false, thumbnailOnly = fa
       ) : (
         <div className="media-preview-placeholder">
           {image ? <Image aria-hidden="true" /> : <FileVideo aria-hidden="true" />}
-          {detail && <span>{failed ? 'Preview unavailable' : path ? 'Loading preview…' : 'No stored preview'}</span>}
+          {detail && <span>{failed ? 'Preview unavailable' : path ? visible ? 'Loading preview…' : 'Preview' : 'No stored preview'}</span>}
         </div>
       )}
     </div>

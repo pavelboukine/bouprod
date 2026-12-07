@@ -383,7 +383,7 @@ test('Project editor creates and reopens an incomplete draft with bilingual cont
     await page.getByRole('button', { name: 'Create draft' }).click()
     await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/)
     const projectId = new URL(page.url()).pathname.split('/').at(-1) ?? ''
-    await expect(page.getByRole('status')).toHaveText('Draft created.')
+    await expect(page.getByRole('status').filter({ hasText: 'Draft created.' })).toBeVisible()
     expect(sql(`select status from public.projects where id = '${projectId}';`)).toBe('draft')
 
     sql(`begin;
@@ -402,7 +402,7 @@ test('Project editor creates and reopens an incomplete draft with bilingual cont
     await page.getByRole('button', { name: 'English', exact: true }).click()
     await expect(page.getByLabel('English description', { exact: true })).toHaveValue('English copy')
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
 
     await page.getByRole('link', { name: 'Overview', exact: true }).click()
     await page.getByRole('link', { name: `${title} revised`, exact: true }).click()
@@ -464,7 +464,7 @@ test('Project editor validates data, handles duplicate slugs and retries failed 
     await expect(page.locator('#title_en')).toHaveValue('Recovery test')
     await page.unroute(path)
     await page.getByRole('button', { name: 'Create draft' }).click()
-    await expect(page.getByRole('status')).toHaveText('Draft created.')
+    await expect(page.getByRole('status').filter({ hasText: 'Draft created.' })).toBeVisible()
     expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390)
     expect(sql(`select attendance from public.projects where slug='${retrySlug}';`)).toBe('0')
   } finally {
@@ -509,7 +509,7 @@ test('Project editor preserves published URLs and status and detects a concurren
     await expect(page.locator('#slug')).toHaveAttribute('readonly', '')
     await page.locator('#title_en').fill('Changed public title')
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     expect(sql(`select status, slug, is_featured from public.projects where id='${id}';`)).toBe(`published|${key}|t`)
     sql(`update public.projects set venue='Concurrent venue' where id='${id}';`)
     await page.locator('#title_en').fill('Keep this unsaved title')
@@ -560,20 +560,20 @@ test('Event dates and automatic page URLs save using the project editor defaults
     await expect(page.getByLabel('Event date', { exact: true })).toBeVisible()
     await page.locator('#title_en').fill(key)
     await date.fill('2026-06-20')
-    await expect(page.getByText('Needed: Valid saved slug')).toHaveCount(1)
+    await expect(page.getByText('Needed: Valid saved page URL')).toHaveCount(1)
     await page.getByRole('button', { name: 'Create draft' }).click()
-    await expect(page.getByRole('status')).toHaveText('Draft created.')
+    await expect(page.getByRole('status').filter({ hasText: 'Draft created.' })).toBeVisible()
     expect(readDates()).toBe('2026-06-20|2026-06-20')
-    await expect(page.getByText('Complete: Valid saved slug')).toHaveCount(1)
+    await expect(page.getByText('Complete: Valid saved page URL')).toHaveCount(1)
     await page.getByText('Advanced settings', { exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Page URL' })).toHaveValue(key + '-2')
     await date.fill('2026-06-22')
     await save.click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     expect(readDates()).toBe('2026-06-22|2026-06-22')
     await date.fill('')
     await save.click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     expect(readDates()).toBe('-|-')
 
     await page.goto(`/projects/${fixture}`)
@@ -587,18 +587,18 @@ test('Event dates and automatic page URLs save using the project editor defaults
     await date.fill('2026-06-30')
     await expect(end).toHaveValue('2026-07-01')
     await save.click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     await page.reload()
     await expect(multi).toBeChecked()
     await expect(end).toHaveValue('2026-07-01')
     await multi.uncheck()
     await save.click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     expect(sql(`select event_date,end_date from projects where id='${fixture}';`)).toBe('2026-06-30|2026-06-30')
 
     await page.goto(`/projects/${legacy}`)
     await save.click()
-    await expect(page.getByRole('status')).toHaveText('Changes saved.')
+    await expect(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     expect(sql(`select slug from projects where id='${legacy}';`)).toBe('ete-' + key)
   } finally {
     sql(`delete from projects where id in ('${fixture}','${legacy}') or slug='${key}-2';`)
@@ -945,5 +945,17 @@ test('Project editor refreshes new category and series options without losing un
     await expect(page.getByLabel('Event series', { exact: true })).toHaveValue('')
   } finally {
     sql(`delete from categories where id='${category}'; delete from event_series where id='${series}';`)
+  }
+})
+
+test('Project preview and featured work require active staff membership', async ({ page }) => {
+  const preview = '/projects/' + randomUUID() + '/preview'
+  await page.goto(preview)
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await login(page, users.nonmember.email)
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  for (const path of [preview, '/projects/featured']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
   }
 })

@@ -46,6 +46,10 @@ Inactive staff have ordinary signed-in permissions. The private schema is outsid
 
 Category and series management uses the existing Data API grants and policies. Admin forms use the original `updated_at` on edits and deletes to detect concurrent changes. The series picker updates a project only when its original edit timestamp still matches and its series is still empty. The project editor handles explicit reassignment. Foreign keys enforce the restriction on deleting categories and series with associated projects.
 
+Project publication and deletion use the original project edit timestamp. Publication sends only the status change and leaves the existing database trigger responsible for recording when a project most recently entered publication. The admin requires a project to be private before offering permanent deletion, and the delete request also filters out published projects. The existing database policy authorizes administrator deletes. Project media links cascade on project deletion, while assets and Storage objects remain.
+
+Series publication verifies the saved version and the confirmed count of published editions in a single invoker transaction. Featured selection likewise compares the complete ordered snapshot before applying changes. Both functions use existing staff permissions and hold a short project-table write lock so concurrent project edits cannot invalidate the checks. Public reads and media delivery continue to use the existing RLS policies. The administration preview uses staff authorization and the shared signed media delivery helper. It displays saved content.
+
 ## Media storage and delivery
 
 BOUPROD uses the private `bouprod-media` bucket, created by the [Storage migration](../supabase/migrations/20261204074243_secure_media_storage.sql). The bucket limit is 24 MiB per object. It accepts JPEG, PNG, WebP, MP4, and WebM MIME types. The admin prepares supported photographs locally before upload. TIFF, non-iPhone RAW, and MOV remain outside the current ingest workflow. Direct SVG upload needs a sanitization and delivery design. YouTube records use a provider ID and have no Storage object.
@@ -76,7 +80,7 @@ The pipeline renders a maximum 3840-pixel longest edge and a maximum 640-pixel t
 
 The independent React app uses Supabase email/password authentication and restores its session in the browser. Public signup is disabled in the local stack. An authenticated-only `admin_membership_role()` RPC returns the current caller’s active role or null through the private helper. The underlying membership table policies stay in effect. Navigation, session changes, renewed focus, and a 30-second interval while visible trigger role checks. Failed checks close the workspace. Database RLS continues to enforce authorization for every content operation. Team and Inquiries are planned modules with administrator-only route guards.
 
-The overview uses RLS-backed reads for exact counts and the five most recently updated projects. The published count uses project status for editorial tracking. Public visibility continues to depend on series publication where applicable.
+The overview uses RLS-backed reads for exact counts and the five most recently updated projects. The “Projects marked published” count uses project status for editorial tracking. Public visibility continues to depend on series publication where applicable.
 
 ### First local administrator
 

@@ -7,7 +7,7 @@
 | 2 · Supabase foundation | Complete. Initialized the local stack and verified service health, loopback bindings, and isolation from the existing stack. Documented environment and hosted-project boundaries. |
 | 3 · Content schema and security | Complete. Implemented the six core tables, bilingual publication rules, and database access policies. Verified clean migration replay, role-based tests, and anonymous REST reads locally. Storage object policies remain part of Phase 5. |
 | 4 · Administration authentication | Complete. Added the standalone admin app, email/password sign-in, active membership checks, role-gated routes, and a read-only dashboard. Verified local browser and database tests. |
-| 5 · Project and media management | In progress. Publication and archival controls remain planned. |
+| 5 · Project and media management | Complete. Staff can manage the portfolio, media, categories, event series, publication and homepage selection. |
 | 5.1 · Project management foundation | Complete. Added the protected Projects list and grid with portfolio counts, filters, sorting, and server pagination. |
 | 5.2 · Project creation and editing | Complete. Added draft creation and a bilingual editor with explicit saves, unsaved-change warnings, and publication readiness. Verified local browser and database tests. |
 | 5.2.1 · Administration UX refinements | Complete. Simplified event dates and page URLs, and fixed grid widths for small and large result sets. Verified responsive layouts in Chrome. |
@@ -15,6 +15,7 @@
 | 5.4 · Media Library and bulk uploads | Complete. Added the staff library, resilient upload queue, editable descriptive metadata, and local photo preparation. Verified real iPhone DNG and HEIC files, browser layouts, and local Storage policies. Broader HEIC browser support and hosted signed URL limits remain open. |
 | 5.5 · Project galleries and cover images | Complete. Added direct project uploads, reusable asset selection, atomic cover and gallery saves, and lazy cover thumbnails. Verified local access, visibility, concurrent edits, recovery, and responsive layouts. |
 | 5.6 · Categories and event series | Complete. Added bilingual category and series management, protected deletion, edition lists, and safe project association. Verified responsive layouts, role permissions, concurrent edits, and public visibility locally. |
+| 5.7 · Publishing and featured projects | Complete. Added publication controls and visibility indicators, staff-only bilingual project previews, independent featured order, and administrator-only project deletion. Verified local anonymous REST and Storage behavior. |
 | 6 · Additional content and inquiry management | Add supporting content workflows and implement inquiry submission, storage, email notification, and dashboard review. |
 | 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |
 | 8 · Frontend handoff and collaboration | Deliver verified examples and integration guidance to Matia. Resolve contract gaps with the public frontend. |

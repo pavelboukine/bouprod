@@ -8,17 +8,19 @@ The standalone administration application uses React, Vite, and its own dependen
 
 Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publishable key in the `apikey` header. The following read queries use public permissions. Keep privileged keys out of the public frontend.
 
-- Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. Sort by `display_order`, then slug for a stable tie-breaker. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
+- Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. The portfolio sorts by `display_order`, then slug and ID. Home uses `featured_order` first with unpositioned items last, then the same portfolio tie-breakers. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
 - Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association. Use the private Storage delivery contract below for hosted assets.
 - Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, Music, and the inquiry submission contract remain open.
 
 ### Example API paths
 
-In the first example, remove the featured filter for the full portfolio. Replace example slugs with actual published content. Apply pagination to archive lists.
+Run these queries with the anonymous publishable client. Replace example slugs with published content and paginate portfolios and edition lists. Request both localized fields or select the matching language fields for the current route.
 
 ```text
-GET /rest/v1/projects?select=slug,title_en,title_fr,event_date,category:categories(slug,name_en,name_fr)&is_featured=eq.true&order=display_order.asc,slug.asc&limit=12
+GET /rest/v1/projects?select=slug,title_en,title_fr,event_date,category:categories(slug,name_en,name_fr)&order=display_order.asc,slug.asc,id.asc&limit=12
+GET /rest/v1/projects?select=slug,title_en,title_fr,event_date,cover:project_media(media_assets(storage_bucket,thumbnail_object_path,alt_text_en,alt_text_fr))&cover.placement=eq.cover&is_featured=eq.true&order=featured_order.asc.nullslast,display_order.asc,slug.asc,id.asc
+GET /rest/v1/projects?category.slug=eq.live-events&select=slug,title_en,title_fr,event_date,category:categories!inner(slug,name_en,name_fr)&order=display_order.asc,slug.asc,id.asc&limit=12
 GET /rest/v1/projects?slug=eq.example-project&select=slug,title_en,title_fr,description_en,description_fr,cover:project_media(media_assets(media_type,storage_bucket,object_path,thumbnail_object_path,provider,external_id,alt_text_en,alt_text_fr,credits)),gallery:project_media(display_order,media_assets(media_type,storage_bucket,object_path,thumbnail_object_path,provider,external_id,alt_text_en,alt_text_fr,credits))&cover.placement=eq.cover&gallery.placement=eq.gallery&gallery.order=display_order.asc,media_asset_id.asc
 GET /rest/v1/categories?select=slug,name_en,name_fr,display_order&order=display_order.asc,slug.asc
 GET /rest/v1/event_series?select=slug,title_en,title_fr,display_order&order=display_order.asc,slug.asc
@@ -33,5 +35,7 @@ Categories are returned in editorial display order. For editions, the examples o
 ## Public media delivery
 
 Select `storage_bucket`, `object_path`, and the optional `thumbnail_object_path` from visible `media_assets` for hosted files. Use the thumbnail for small previews and the main path for detail views. Both use the same authorization rules. Use the existing public Supabase client to call `storage.from(storage_bucket).createSignedUrl(object_path, 120)` when a source is needed. Storage checks visibility at signing time. Treat failures as unavailable media and request a fresh URL on expiry. Do not persist signed URLs or attach credentials to them. URLs already issued can remain usable until expiration after content becomes private. The 120-second duration used by the app is a client convention. Direct Storage clients may request a different duration.
+
+The administration preview requires active staff membership and uses saved content. It is separate from these public reads.
 
 External YouTube records supply an external ID for embedding. They require no signing. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery) for formats and policy details.

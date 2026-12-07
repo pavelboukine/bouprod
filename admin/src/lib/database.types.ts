@@ -74,14 +74,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "attendance": number | null,"category_id": string | null,"created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"end_date": string | null,"event_date": string | null,"event_series_id": string | null,"id": string,"involvement_en": string | null,"involvement_fr": string | null,"is_featured": boolean,"location": string | null,"published_at": string | null,"slug": string | null,"status": string,"title_en": string | null,"title_fr": string | null,"updated_at": string,"venue": string | null
+                    "attendance": number | null,"category_id": string | null,"created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"end_date": string | null,"event_date": string | null,"event_series_id": string | null,"featured_order": number | null,"id": string,"involvement_en": string | null,"involvement_fr": string | null,"is_featured": boolean,"location": string | null,"published_at": string | null,"slug": string | null,"status": string,"title_en": string | null,"title_fr": string | null,"updated_at": string,"venue": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attendance"?: number | null,"category_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"end_date"?: string | null,"event_date"?: string | null,"event_series_id"?: string | null,"id"?: string,"involvement_en"?: string | null,"involvement_fr"?: string | null,"is_featured"?: boolean,"location"?: string | null,"published_at"?: string | null,"slug"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string,"venue"?: string | null
+                    "attendance"?: number | null,"category_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"end_date"?: string | null,"event_date"?: string | null,"event_series_id"?: string | null,"featured_order"?: number | null,"id"?: string,"involvement_en"?: string | null,"involvement_fr"?: string | null,"is_featured"?: boolean,"location"?: string | null,"published_at"?: string | null,"slug"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string,"venue"?: string | null
                   }
                   Update: {
-                    "attendance"?: number | null,"category_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"end_date"?: string | null,"event_date"?: string | null,"event_series_id"?: string | null,"id"?: string,"involvement_en"?: string | null,"involvement_fr"?: string | null,"is_featured"?: boolean,"location"?: string | null,"published_at"?: string | null,"slug"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string,"venue"?: string | null
+                    "attendance"?: number | null,"category_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"end_date"?: string | null,"event_date"?: string | null,"event_series_id"?: string | null,"featured_order"?: number | null,"id"?: string,"involvement_en"?: string | null,"involvement_fr"?: string | null,"is_featured"?: boolean,"location"?: string | null,"published_at"?: string | null,"slug"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string,"venue"?: string | null
                   }
                   Relationships: [
                     {
@@ -126,9 +126,31 @@ isOneToOne: false
               "images": number,"stored_bytes": number,"total": number,"videos": number
             }[]
                            },
+"save_featured_projects":
+{ Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
+                           },
 "save_project_media":
 { Args: { "cover"?: string,"expected_cover"?: string,"expected_gallery": (string)[],"gallery": (string)[],"target_project": string }; Returns: undefined
-                           }
+                           },
+"set_event_series_publication":
+{ Args: { "expected_published_editions": number,"expected_updated_at": string,"next_status": string,"target_series": string }; Returns: {
+              "created_at": string,
+"description_en": string | null,
+"description_fr": string | null,
+"display_order": number,
+"id": string,
+"slug": string,
+"status": string,
+"title_en": string | null,
+"title_fr": string | null,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "event_series"
+        isOneToOne: true
+        isSetofReturn: false
+      } }
           }
           Enums: {
             [_ in never]: never
