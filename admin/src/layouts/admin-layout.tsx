@@ -1,7 +1,8 @@
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import {
   Archive, AudioLines, CalendarRange, ChevronDown, CircleHelp, Film, FolderOpen,
-  Images, Layers, LayoutDashboard, LogOut, Menu, Settings, Tags, Users,
+  Images, Layers, LayoutDashboard, LogOut, Menu, Tags, UserRound, Users,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -11,47 +12,31 @@ import type { TeamRole } from '@/auth/use-admin-session'
 import type { AdminClient } from '@/lib/supabase'
 import logo from '@/assets/bouprod.png'
 
-const administration = [
-  { label: 'Team', icon: Users },
-  { label: 'Settings', icon: Settings },
-]
-
-function Navigation({ role }: { role: TeamRole }) {
-  const groups = [
-    { name: 'Workspace', items: [] },
-    { name: 'Additional content', items: [] },
-    { name: 'Administration', items: role === 'administrator' ? administration : administration.slice(1) },
-  ]
+function Navigation({ role, onNavigate }: { role: TeamRole; onNavigate?: () => void }) {
   return (
-    <nav className="sidebar-nav" aria-label="Administration">
-      {groups.map(group => (
-        <section key={group.name} className="nav-group" aria-label={group.name}>
-          <h2>{group.name}</h2>
-          {group.name === 'Workspace' && (
-            <>
-              <NavLink to="/" end className="nav-row"><LayoutDashboard /> Overview</NavLink>
-              <NavLink to="/projects" className="nav-row"><FolderOpen /> Projects</NavLink>
-              <NavLink to="/event-series" className="nav-row"><CalendarRange /> Event series</NavLink>
-              <NavLink to="/categories" className="nav-row"><Tags /> Categories</NavLink>
-              <NavLink to="/organizations" className="nav-row"><Users /> Partners &amp; Clients</NavLink>
-              <NavLink to="/media" className="nav-row"><Images /> Media library</NavLink>
-            </>
-          )}
-          {group.name === 'Additional content' && <>
-            <NavLink to="/capabilities" className="nav-row"><Layers /> Capabilities</NavLink>
-            <NavLink to="/testimonials" className="nav-row"><CircleHelp /> Testimonials</NavLink>
-            <NavLink to="/music" className="nav-row"><AudioLines /> Music</NavLink>
-            <NavLink to="/inquiries" className="nav-row"><Archive /> Inquiries</NavLink>
-          </>}
-          {group.items.length > 0 && <ul>
-            {group.items.map(({ label, icon: Icon }) => (
-              <li key={label} className="nav-row planned" aria-disabled="true">
-                <Icon aria-hidden="true" /> <span>{label}</span><small>Planned</small>
-              </li>
-            ))}
-          </ul>}
-        </section>
-      ))}
+    <nav className="sidebar-nav" aria-label="Administration" onClick={event => {
+      if (event.target instanceof Element && event.target.closest('a')) onNavigate?.()
+    }}>
+      <section className="nav-group" aria-label="Workspace">
+        <h2>Workspace</h2>
+        <NavLink to="/" end className="nav-row"><LayoutDashboard /> Overview</NavLink>
+        <NavLink to="/projects" className="nav-row"><FolderOpen /> Projects</NavLink>
+        <NavLink to="/event-series" className="nav-row"><CalendarRange /> Event series</NavLink>
+        <NavLink to="/categories" className="nav-row"><Tags /> Categories</NavLink>
+        <NavLink to="/organizations" className="nav-row"><Users /> Partners &amp; Clients</NavLink>
+        <NavLink to="/media" className="nav-row"><Images /> Media library</NavLink>
+      </section>
+      <section className="nav-group" aria-label="Additional content">
+        <h2>Additional content</h2>
+        <NavLink to="/capabilities" className="nav-row"><Layers /> Capabilities</NavLink>
+        <NavLink to="/testimonials" className="nav-row"><CircleHelp /> Testimonials</NavLink>
+        <NavLink to="/music" className="nav-row"><AudioLines /> Music</NavLink>
+        <NavLink to="/inquiries" className="nav-row"><Archive /> Inquiries</NavLink>
+      </section>
+      {role === 'administrator' && <section className="nav-group" aria-label="Administration">
+        <h2>Administration</h2>
+        <NavLink to="/team" className="nav-row"><Users /> Team</NavLink>
+      </section>}
     </nav>
   )
 }
@@ -59,9 +44,10 @@ function Navigation({ role }: { role: TeamRole }) {
 export default function AdminLayout({ client, email, role }: { client: AdminClient; email: string; role: TeamRole }) {
   const { busy, error, signOut } = useSignOut(client)
   const { pathname } = useLocation()
+  const [navigationOpen, setNavigationOpen] = useState(false)
   const pageTitle = ({
     media: 'Media library', projects: 'Projects', categories: 'Categories', 'event-series': 'Event series',
-    team: 'Team', inquiries: 'Inquiries', organizations: 'Partners & Clients', testimonials: 'Testimonials', music: 'Music', capabilities: 'Capabilities',
+    team: 'Team', account: 'Account', inquiries: 'Inquiries', organizations: 'Partners & Clients', testimonials: 'Testimonials', music: 'Music', capabilities: 'Capabilities',
   } as Record<string, string>)[pathname.split('/')[1]] ?? 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (
@@ -76,15 +62,15 @@ export default function AdminLayout({ client, email, role }: { client: AdminClie
       <div className="workspace">
         <header className="topbar">
           <div className="page-location">
-            <Sheet>
+            <Sheet open={navigationOpen} onOpenChange={setNavigationOpen}>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" className="mobile-nav-trigger" aria-label="Open navigation"><Menu /></Button>
               </SheetTrigger>
               <SheetContent side="left" className="mobile-nav">
                 <SheetTitle className="sr-only">Administration navigation</SheetTitle>
-                <SheetDescription className="sr-only">Workspace and planned modules</SheetDescription>
+                <SheetDescription className="sr-only">BOUPROD workspace modules</SheetDescription>
                 <div className="sidebar-brand"><img src={logo} alt="BOUPROD" /></div>
-                <Navigation role={role} />
+                <Navigation role={role} onNavigate={() => setNavigationOpen(false)} />
               </SheetContent>
             </Sheet>
             <Film aria-hidden="true" className="topbar-icon" />
@@ -104,6 +90,7 @@ export default function AdminLayout({ client, email, role }: { client: AdminClie
                 <span>{email}</span>
                 <small className="muted block">{roleLabel}</small>
               </DropdownMenuLabel>
+              <DropdownMenuItem asChild><Link to="/account"><UserRound /> Account</Link></DropdownMenuItem>
               <DropdownMenuItem disabled={busy} onSelect={() => void signOut()}><LogOut /> Sign out</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

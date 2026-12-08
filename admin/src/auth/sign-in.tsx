@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { AdminClient } from '@/lib/supabase'
 import logo from '@/assets/bouprod.png'
+import { Link } from 'react-router'
 import { useSignOut } from './use-sign-out'
 
 export function AuthScreen({ children }: { children: ReactNode }) {
@@ -82,6 +83,7 @@ export function SignIn({ client }: { client: AdminClient }) {
           {busy ? 'Signing in…' : 'Sign in'} {busy ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
         </Button>
       </form>
+      <Link className="text-link" to="/forgot-password">Forgot your password?</Link>
     </AuthScreen>
   )
 }

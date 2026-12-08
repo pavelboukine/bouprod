@@ -151,11 +151,11 @@ select is((select count(*) from removed), 1::bigint, 'editor can remove a media 
 
 set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select is((select count(*) from team_members where user_id::text like '10000000-0000-0000-0000-%'), 3::bigint, 'administrator can list memberships without recursion');
-select lives_ok($stmt$insert into team_members values ('10000000-0000-0000-0000-000000000003','editor')$stmt$, 'administrator can add a member');
-with changed as (update team_members set is_active = false where user_id = '10000000-0000-0000-0000-000000000003' returning is_active)
+select throws_ok($stmt$insert into team_members values ('10000000-0000-0000-0000-000000000003','editor')$stmt$, '42501', null, 'administrator provisions through Auth invitation');
+with changed as (update team_members set is_active = false where user_id = '10000000-0000-0000-0000-000000000002' returning is_active)
 select is((select is_active from changed), false, 'administrator can deactivate a member');
-with removed as (delete from team_members where user_id = '10000000-0000-0000-0000-000000000003' returning 1)
-select is((select count(*) from removed), 1::bigint, 'administrator can remove a member');
+select throws_ok($stmt$delete from team_members where user_id = '10000000-0000-0000-0000-000000000002'$stmt$,
+  '42501', null, 'administrator cannot permanently delete through the API');
 select throws_ok($stmt$delete from media_assets where id = '50000000-0000-0000-0000-000000000001'$stmt$,
   '23503', null, 'referenced media cannot be deleted by administrator');
 select throws_ok($stmt$delete from categories where slug = 'test-category'$stmt$, '23503', null, 'in-use category cannot be deleted');

@@ -1,7 +1,7 @@
 import { failure, mode, preflight, readJson, respond } from '../_shared/inquiry-http.ts'
 import { object, uuid } from '../_shared/inquiry-input.ts'
 import { attemptDelivery } from '../_shared/inquiry-mail.ts'
-import { rpc, staff } from '../_shared/inquiry-store.ts'
+import { rpc, staff } from '../_shared/supabase-api.ts'
 
 async function scheduler(authorization: string | null) {
   const secret = Deno.env.get('INQUIRY_WORKER_TOKEN')

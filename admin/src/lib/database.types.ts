@@ -325,6 +325,14 @@ isOneToOne: false
             "admin_membership_role":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"admin_overview_counts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "failed_notifications": number,"media_assets": number,"new_inquiries": number,"pending_notifications": number,"project_drafts": number,"public_projects": number
+            }[]
+                           },
+"cancel_team_invite":
+{ Args: { "invitation": string }; Returns: undefined
+                           },
 "check_inquiry_receipt":
 { Args: { "fingerprint": string,"request_key": string }; Returns: string
                            },
@@ -337,6 +345,11 @@ isOneToOne: false
 "finish_inquiry_notification":
 { Args: { "failure": string,"lease": string,"target": string }; Returns: boolean
                            },
+"list_team_members":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "email": string,"invited": boolean,"is_active": boolean,"name": string,"role": string,"updated_at": string,"user_id": string
+            }[]
+                           },
 "media_library_stats":
 { Args: Record<PropertyKey, never>; Returns: {
               "images": number,"stored_bytes": number,"total": number,"videos": number
@@ -344,6 +357,9 @@ isOneToOne: false
                            },
 "prune_inquiry_receipts":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"reserve_team_invite":
+{ Args: { "address": string,"member_role": string }; Returns: Json
                            },
 "save_capability_order":
 { Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined

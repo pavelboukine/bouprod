@@ -1,7 +1,7 @@
 import { failure, mode, preflight, productionOriginsConfigured, readJson, respond } from '../_shared/inquiry-http.ts'
 import { object, requestUuid, validateInquiry } from '../_shared/inquiry-input.ts'
 import { attemptDelivery } from '../_shared/inquiry-mail.ts'
-import { rpc } from '../_shared/inquiry-store.ts'
+import { rpc } from '../_shared/supabase-api.ts'
 
 const encoder = new TextEncoder()
 const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')

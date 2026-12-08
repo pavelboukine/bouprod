@@ -19,7 +19,7 @@ Snowy Après at Camp Fortune is the flagship original event and part of the comp
 
 ## Administration and inquiries
 
-Build a lightweight custom administration dashboard for Pavel, Matia, and future staff. It should manage projects, media uploads and organization, event series and editions, featured selections, portfolio order, publication, partners and sponsors, testimonials, DJ sets, capabilities, incoming inquiries, and authorized team access. Administrator and editor permissions are defined in the [content authorization matrix](ARCHITECTURE.md#content-authorization).
+The local administration dashboard supports Pavel, Matia, and future staff in managing projects, media uploads and organization, event series and editions, featured selections, portfolio order, publication, partners and sponsors, testimonials, DJ sets, capabilities, incoming inquiries, and authorized team access. Account covers password and session actions. Administrator and editor permissions are defined in the [content authorization matrix](ARCHITECTURE.md#content-authorization).
 
 Use one bilingual inquiry flow with a selectable General, Production, or Wedding type. Preselect the type from the page or service when useful and let visitors change it. Support optional public project and capability context. BOUPROD uses submitted contact information to respond to the inquiry. Marketing consent, final privacy wording, and retention follow separate decisions.
 

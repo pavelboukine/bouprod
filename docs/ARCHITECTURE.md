@@ -40,7 +40,7 @@ Application content tables use row-level security. Supabase's authenticated data
 | Create and edit core content, publish and archive | No | Yes | Yes |
 | Add, reorder, and remove project-media links | No | Yes | Yes |
 | Permanently delete core content | No | No | Yes, subject to references |
-| Read and manage memberships | No | No | Yes |
+| List, invite, and change team access | No | No | Yes, subject to the final-administrator guard |
 
 Inactive staff have ordinary signed-in permissions. The private schema is outside the Data API. Its membership helper resolves only the caller's active role and uses a fixed empty search path. Execution is granted to the authenticated role for policy evaluation, while the schema grants no client usage. Membership management and the first-admin bootstrap have separate privilege boundaries.
 
@@ -127,9 +127,15 @@ The pipeline renders a maximum 3840-pixel longest edge and a maximum 640-pixel t
 
 ## Administration authentication
 
-The independent React app uses Supabase email/password authentication and restores its session in the browser. Public signup is disabled in the local stack. An authenticated-only `admin_membership_role()` RPC returns the current caller’s active role or null through the private helper. The underlying membership table policies stay in effect. Navigation, session changes, renewed focus, and a 30-second interval while visible trigger role checks. Failed checks close the workspace. Database RLS continues to enforce authorization for every content operation. Inquiries is available to active administrators and editors. The planned Team module retains its administrator-only guard.
+The independent React app uses Supabase email/password authentication and restores its session in the browser. Public signup is disabled in the local stack. An authenticated-only `admin_membership_role()` RPC returns the current caller’s active role or null through the private helper. Navigation, session changes, renewed focus, and a 30-second interval while visible trigger role checks. Failed checks close the workspace. Database RLS and privileged operations read the current role from the membership row on each request. Deactivation keeps the Auth account, and an existing token loses staff access without waiting for it to expire. Auth tokens may still be valid as ordinary signed-in sessions. Previously issued signed media URLs remain usable until their expiry.
 
-The overview uses RLS-backed reads for exact counts and the five most recently updated projects. The “Projects marked published” count uses project status for editorial tracking. Public visibility continues to depend on series publication where applicable.
+**Team** is available only to active administrators. The browser sends invitations through the `team-invite` Edge Function. It verifies the current administrator, validates the email and selected role, and reserves a short-lived role approval. The function calls Supabase Auth’s supported invitation API. The Auth insert consumes the approval and creates the membership transactionally. Metadata and link parameters confer no authority. Duplicate and pre-existing Auth accounts are left alone. For an expired invite, use supported Auth recovery with the verified mailbox or contact the owner. Team has no account-deletion operation. [Supabase Auth invitations](https://supabase.com/docs/guides/auth/users#inviting-users)
+
+Administrators can update only the role and active flag through the Data API. A database trigger serializes reductions to the set of active administrators and rejects removal of the last administrator with a confirmed email and a password. Pending invites do not satisfy that requirement. It covers role updates, deactivation, direct deletes and Auth foreign-key cascades. A guard-row write also forces concurrent repeatable-read transactions to serialize or fail. The administrator list exposes only the Auth identity fields needed to manage team membership.
+
+**Account** uses Auth’s current-password enforcement for signed-in changes and requires passwords of at least 12 characters for new or changed credentials. Recovery and invitation emails point to fixed application endpoints. The temporary link session verifies its Auth token and active membership, and stays in memory separately from the ordinary administration session. Token hashes travel in URL fragments. The app clears the fragment and verifies the token only after an explicit action. [Supabase Auth password flows](https://supabase.com/docs/guides/auth/passwords)
+
+Overview uses a staff-only invoker RPC for exact counts and an RLS-backed five-project query. It counts projects with effectively public visibility, including the series rule, and summarizes new inquiries and unsent notifications without exposing contact details.
 
 ### First local administrator
 
@@ -150,7 +156,7 @@ returning role, is_active;
 4. If exactly one active administrator row is returned, run `commit;` and exit psql with `\q`. If anything differs, run `rollback;` and check the UUID and confirmation status. Verify access by signing into the local admin app. Keep credentials out of commands, logs, source, and seed data.
 5. A local database reset can delete the Auth user and membership. Reprovision them afterward if needed.
 
-Production admin hosting, the `/admin/` base path and route rewrites, account lifecycle UI, password recovery, and invitations remain open. Hosted provisioning requires separate authorization.
+The current local app uses its own origin. Hosted provisioning requires approval of the HTTPS admin origin, SPA rewrites, verified Auth SMTP, and exact `/auth/invite` and `/auth/recovery` redirects and templates. If a shared `/admin/` path is chosen, adapt and verify routing and Auth destinations before deploying. See [production readiness](PRODUCTION_READINESS.md).
 
 ## Responsibilities
 
@@ -160,7 +166,7 @@ Pavel owns backend architecture, Supabase, authentication and authorization, med
 
 - Matia will choose the public frontend stack. The admin deployment arrangement remains open.
 - Refine the public read contract with Matia, including locale selection, routing, and media delivery URLs.
-- Design invitations, recovery, and the team provisioning interface.
+- Approve and verify hosted Auth configuration for the implemented team, invitation, and account workflows.
 - Verify the [inquiry production gates](#inquiry-production-gates), including hosted abuse protection, notification scheduling, email configuration, and retention approval.
 - Decide video conversion and hosting, broader HEIC support, and delivery strategy.
 - Confirm the Vercel production branch, preview behavior, and environment configuration before launch work.

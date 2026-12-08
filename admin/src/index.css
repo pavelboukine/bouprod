@@ -181,8 +181,6 @@ body { margin: 0; min-width: 320px; }
 .nav-row { display: flex; align-items: center; gap: 0.65rem; min-height: 2.3rem; border-radius: 0.38rem; padding: 0.35rem 0.65rem; font-size: 0.83rem; }
 .nav-row svg { width: 1rem; height: 1rem; flex-shrink: 0; }
 .nav-row[aria-current="page"] { background: #2a2a30; color: var(--foreground); font-weight: 600; }
-.nav-row.planned { color: #a1a1ac; }
-.nav-row small { margin-left: auto; color: #9a9aa5; font-size: 0.66rem; }
 .topbar { min-height: 4.3rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1.6rem; }
 .page-location { display: flex; gap: 0.65rem; align-items: center; font-size: 0.84rem; font-weight: 550; }
 .topbar-icon { width: 1rem; color: var(--muted-foreground); }
@@ -470,3 +468,23 @@ body { margin: 0; min-width: 320px; }
   .inquiry-row { grid-template-columns: minmax(0, 1fr); }
   .inquiry-row-summary { justify-items: start; }
 }
+
+.team-panel { max-width: 56rem; }
+.team-panel h2, .account-card h2 { font-weight: 650; }
+.team-invite { grid-template-columns: minmax(0, 1fr) minmax(9rem, 0.35fr) auto; align-items: end; margin-top: 0.8rem; }
+.team-invite input, .team-invite select { height: 2.65rem; }
+.team-list { display: grid; gap: 0.6rem; }
+.team-member { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.65rem; overflow-wrap: anywhere; }
+.team-member .project-badges { flex-wrap: wrap; margin-top: 0.4rem; }
+.team-options { margin-top: 0.7rem; }
+.account-card { max-width: 30rem; }
+.account-identity { overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .team-invite { grid-template-columns: 1fr; }
+  .team-invite button { justify-self: start; }
+}
+.overview-actions, .overview-attention { margin-bottom: 1.25rem; }
+.overview-attention ul { display: grid; gap: 0.35rem; }
+.recent-project-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; min-width: 0; }
+.recent-project-name .project-title { min-width: 0; }
+.recent-cover { width: 4rem; overflow: hidden; border-radius: 0.3rem; }

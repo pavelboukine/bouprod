@@ -1,6 +1,6 @@
 # BOUPROD
 
-BOUPROD is an independent audiovisual production and creative event company based in Ottawa–Gatineau and serving Ontario and Quebec. This repository contains the public site and documentation for its planned content and administration infrastructure.
+BOUPROD is an independent audiovisual production and creative event company based in Ottawa–Gatineau and serving Ontario and Quebec. This repository contains the public placeholder, the local administration app, and the Supabase content and inquiry infrastructure.
 
 Boukine is the DJ, founder, and resident artist of BOUPROD.
 
@@ -13,10 +13,12 @@ The live site is deployed through Vercel. The checkout contains an English “Un
 From the repository root, run the following command if Python 3 is available.
 
 ```sh
-python3 -m http.server 8000 --bind 127.0.0.1
+preview_dir=$(mktemp -d)
+cp index.html apple-touch-icon.png dvd.png favicon-32-dark.png favicon-32-light.png favicon.svg logo.png og-image.png "$preview_dir"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$preview_dir"
 ```
 
-Open [the local site](http://127.0.0.1:8000/) and press Ctrl+C in the terminal to stop the server. Any local static server can serve the repository root. Use HTTP so the page's root-relative favicon and DVD asset URLs resolve.
+Open [the local site](http://127.0.0.1:8000/) and press Ctrl+C in the terminal to stop the server. Serve the copied public files over HTTP so root-relative assets resolve. The preview directory keeps private local configuration outside the document root.
 
 ## Local Supabase
 
@@ -74,6 +76,16 @@ Regenerate the checked-in types after applying schema changes locally. Run this 
 ```sh
 supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1{/^$/d;}' > admin/src/lib/database.types.ts
 ```
+
+### Overview, Team and Account
+
+**Overview** shows effectively public projects, drafts, Media Library assets, new inquiries, and delivery items that need attention. It links to draft creation, uploads, Inquiries, and Featured work. Published editions in a hidden series are excluded from the public count.
+
+Administrators open **Team** to send an invitation, change a membership role, deactivate access, or reactivate it. Invitations default to Editor. A duplicate or pre-existing Auth account keeps its current access. Deactivation keeps the Auth account and the database prevents a concurrent change from removing the final active administrator.
+
+Open **Account** from the account menu to review your email and role, change your password, or sign out. If you cannot sign in, use **Forgot your password?**. Invitation and recovery links open a verification step followed by password setup. For local testing, only send invitations to synthetic `.test` addresses, and open the link from [Mailpit](http://127.0.0.1:55324). Serve the functions using the instructions below. Use the same local admin origin, `http://127.0.0.1:5174`, to request and open links.
+
+Run `BOUPROD_REUSE_ADMIN_SERVER=1 npm --prefix admin test -- team.spec.ts` for the Auth workflows and `bash supabase/tests/team-concurrency.sh` for the administrator protection tests in a disposable database.
 
 ### Inquiries
 
@@ -158,5 +170,6 @@ Apply pending local migrations with `supabase migration up` from the repository 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Content model](docs/CONTENT_MODEL.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Frontend handoff](docs/FRONTEND_HANDOFF.md)
 - [Engineering instructions](AGENTS.md)

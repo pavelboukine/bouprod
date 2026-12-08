@@ -6,7 +6,7 @@ The standalone administration application uses React, Vite, and its own dependen
 
 ## Core public read contract
 
-Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publishable key in the `apikey` header. The following read queries use public permissions. Keep privileged keys out of the public frontend.
+Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publishable key in the `apikey` header. The following read queries use public permissions. Frontend configuration can expose the project URL and publishable key. Supabase service-role or secret keys, invitation configuration credentials, email and scheduler tokens, and the Turnstile verification secret stay server-side. The Turnstile site key is public. The Team and Account workflows belong to the separate administration app.
 
 - Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. The portfolio sorts by `display_order`, then slug and ID. Home uses `featured_order` first with unpositioned items last, then the same portfolio tie-breakers. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.

@@ -36,8 +36,12 @@ async function login(page: Page, email: string, credential = password) {
 }
 
 function counts() {
-  return sql(`select count(*), count(*) filter (where status='published'),
-    (select count(*) from public.event_series), (select count(*) from public.media_assets) from public.projects;`).split('|')
+  return sql(`select
+    (select count(*) from projects p where p.status='published' and (p.event_series_id is null
+      or exists(select 1 from event_series s where s.id=p.event_series_id and s.status='published'))),
+    (select count(*) from projects where status='draft'),
+    (select count(*) from media_assets),
+    (select count(*) from inquiries where status='new');`).split('|')
 }
 
 test.beforeAll(async () => {
@@ -73,7 +77,7 @@ test('signed-out visitors are redirected from protected routes', async ({ page }
   await page.goto('/team')
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Team' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Team', exact: true })).toHaveCount(0)
 })
 
 test('invalid credentials and password visibility are handled', async ({ page }) => {
@@ -87,13 +91,19 @@ test('invalid credentials and password visibility are handled', async ({ page })
 })
 
 test('administrator signs in, restores a session, opens a protected area, and signs out', async ({ page }) => {
+  await page.route('**/rest/v1/rpc/list_team_members', async route => {
+    const response = await route.fetch()
+    if (!response.ok()) return route.fulfill({ response })
+    const rows = await response.json() as { email?: string }[]
+    return route.fulfill({ response, json: rows.filter(row => row.email?.includes(suffix)) })
+  })
   await page.goto('/')
   await login(page, users.administrator.email)
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
   await page.goto('/team')
-  await expect(page.getByRole('heading', { name: 'Team' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible()
   await page.goto('/inquiries')
   await expect(page.getByRole('heading', { name: 'Inquiries' })).toBeVisible()
   await page.getByRole('button', { name: 'Account menu' }).click()
@@ -108,10 +118,11 @@ test('editor can open the mobile inbox while Team remains administrator-only', a
   await page.setViewportSize({ width: 390, height: 844 })
   const browserErrors: string[] = []
   page.on('pageerror', error => browserErrors.push(error.name))
-  page.on('console', message => { if (message.type() === 'error') browserErrors.push('console error') })
+  page.on('console', message => { if (message.type() === 'error') browserErrors.push(message.text() + ' ' + message.location().url.split('?')[0]) })
   await page.goto('/')
   await login(page, users.editor.email)
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Content totals' })).toHaveAttribute('aria-busy', 'false')
 
   await page.getByRole('button', { name: 'Open navigation' }).focus()
   await page.keyboard.press('Enter')
@@ -126,8 +137,12 @@ test('editor can open the mobile inbox while Team remains administrator-only', a
 
   await page.goto('/team')
   await expect(page.getByRole('heading', { name: 'Administrator access required' })).toBeVisible()
-  await page.goto('/inquiries')
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await nav.getByRole('link', { name: 'Inquiries' }).click()
+  await expect(nav).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Inquiries' })).toBeVisible()
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await expect(nav.getByRole('link', { name: 'Inquiries' })).toHaveAttribute('aria-current', 'page')
   expect(browserErrors).toEqual([])
 })
 
@@ -173,24 +188,35 @@ test('dashboard uses real counts and displays recent projects', async ({ page })
   await login(page, users.administrator.email)
   const totals = page.getByRole('region', { name: 'Content totals' })
   await expect(totals.locator('.metric-value')).toHaveText(before)
-  if (before[0] === '0') await expect(page.getByText('No projects yet')).toBeVisible()
+  if (sql('select count(*) from projects;') === '0') await expect(page.getByText('No projects yet')).toBeVisible()
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(1280)
 
   sql(`begin;
     insert into public.categories (slug, name_en, name_fr) values ('${titles.slug}', 'Test', 'Test');
     insert into public.event_series (slug) values ('${titles.slug}');
     insert into public.media_assets (media_type, storage_bucket, object_path) values ('image','test-only','${titles.slug}.png');
-    insert into public.projects (slug,title_en,title_fr,description_en,description_fr,status,category_id)
-      select '${titles.slug}','${titles.project}','Test','Temporary test','Test temporaire','published',id
-      from public.categories where slug = '${titles.slug}';
+    insert into public.projects (slug,title_en,title_fr,description_en,description_fr,status,category_id,event_series_id)
+      select '${titles.slug}','${titles.project}','Test','Temporary test','Test temporaire','published',c.id,s.id
+      from public.categories c cross join public.event_series s where c.slug = '${titles.slug}' and s.slug = '${titles.slug}';
+    insert into public.inquiries (first_name,last_name,email,inquiry_type,message,language)
+      values ('Overview','Fixture','${suffix}@overview.example.test','general','Test only','en');
+    insert into public.inquiry_notifications(inquiry_id,status,attempts,last_error)
+      select id,'failed',1,'provider_unavailable' from inquiries where email='${suffix}@overview.example.test';
     commit;`)
   try {
     await page.reload()
-    await expect(totals.locator('.metric-value')).toHaveText(before.map(value => String(Number(value) + 1)))
+    await expect(totals.locator('.metric-value')).toHaveText(before.map((value, index) => String(Number(value) + (index >= 2 ? 1 : 0))))
     await expect(page.getByText(titles.project)).toBeVisible()
+    await expect(page.getByText('Hidden by series', { exact: true })).toBeVisible()
+    await expect(page.getByText(/failed email notification/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Create project' })).toHaveAttribute('href', '/projects/new')
+    await expect(page.getByRole('link', { name: 'Upload media' })).toHaveAttribute('href', '/media')
+    await expect(page.getByRole('link', { name: 'Review inquiries' })).toHaveAttribute('href', '/inquiries')
+    await expect(page.getByRole('link', { name: 'Manage featured work' })).toHaveAttribute('href', '/projects/featured')
     expect(errors).toEqual([])
   } finally {
     sql(`begin;
+      delete from public.inquiries where email = '${suffix}@overview.example.test';
       delete from public.projects where slug = '${titles.slug}';
       delete from public.event_series where slug = '${titles.slug}';
       delete from public.categories where slug = '${titles.slug}';

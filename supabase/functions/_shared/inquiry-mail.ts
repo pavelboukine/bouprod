@@ -1,6 +1,6 @@
 import { mode } from './inquiry-http.ts'
 import { emailAddress } from './inquiry-input.ts'
-import { rpc } from './inquiry-store.ts'
+import { rpc } from './supabase-api.ts'
 
 type Service = { id: string; title_en: string; title_fr: string }
 type Inquiry = {

@@ -1,13 +1,15 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes } from 'react-router'
+import { createBrowserRouter, RouterProvider, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { LoaderCircle } from 'lucide-react'
 import { AuthScreen, SignIn, SignOutButton } from '@/auth/sign-in'
+import { Account, AccountLink, RecoveryRequest } from '@/auth/account'
 import { useAdminSession } from '@/auth/use-admin-session'
 import { Button } from '@/components/ui/button'
 import { supabase } from '@/lib/supabase'
 import type { AdminClient } from '@/lib/supabase'
 
 const AdminLayout = lazy(() => import('@/layouts/admin-layout'))
+const Team = lazy(() => import('@/pages/team'))
 const Overview = lazy(() => import('@/pages/overview'))
 const MediaLibrary = lazy(() => import('@/pages/media-library'))
 const Projects = lazy(() => import('@/pages/projects'))
@@ -35,11 +37,11 @@ function AccessLoading() {
   return <AuthScreen><p role="status" className="loading-status"><LoaderCircle className="animate-spin" /> Checking access…</p></AuthScreen>
 }
 
-function ModuleStatus({ name, allowed }: { name: string; allowed: boolean }) {
+function AdministratorOnly() {
   return (
     <section className="page-intro">
-      <h1>{allowed ? name : 'Administrator access required'}</h1>
-      <p className="muted">{allowed ? 'This module is planned.' : 'This area is available to administrators.'}</p>
+      <h1>Administrator access required</h1>
+      <p className="muted">This area is available to administrators.</p>
       <Link to="/" className="text-link">Back to overview</Link>
     </section>
   )
@@ -47,6 +49,11 @@ function ModuleStatus({ name, allowed }: { name: string; allowed: boolean }) {
 
 function AdminRoutes({ client }: { client: AdminClient }) {
   const { session, authorization, retry } = useAdminSession(client)
+  const { pathname } = useLocation()
+
+  if (pathname === '/auth/invite') return <AccountLink key="invite" kind="invite" />
+  if (pathname === '/auth/recovery') return <AccountLink key="recovery" kind="recovery" />
+  if (pathname === '/forgot-password') return <RecoveryRequest client={client} />
 
   if (session === undefined || (session && !authorization)) {
     return <AccessLoading />
@@ -111,7 +118,8 @@ function AdminRoutes({ client }: { client: AdminClient }) {
         <Route path="capabilities/order" element={<CapabilityOrder client={client} />} />
         <Route path="capabilities/new" element={<CapabilityEditor client={client} isAdmin={isAdmin} />} />
         <Route path="capabilities/:id" element={<CapabilityEditor client={client} isAdmin={isAdmin} />} />
-        <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
+        <Route path="team" element={isAdmin ? <Team client={client} userId={session.user.id} recheck={retry} /> : <AdministratorOnly />} />
+        <Route path="account" element={<Account client={client} email={session.user.email ?? 'Team member'} role={role} />} />
         <Route path="inquiries" element={<Inquiries client={client} />} />
         <Route path="inquiries/:id" element={<InquiryDetail client={client} isAdmin={isAdmin} />} />
       </Route>

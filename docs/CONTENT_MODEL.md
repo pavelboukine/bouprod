@@ -4,7 +4,7 @@ Project is the primary content entity. The [core migration](../supabase/migratio
 
 | Table | Fields and relationships |
 | --- | --- |
-| `team_members` | One row per `auth.users.id`, with an `administrator` or `editor` role and an active flag. Deleting the Auth user cascades to the membership. Signup creates no membership. |
+| `team_members` | One row per `auth.users.id`, with an `administrator` or `editor` role and an active flag. Deleting the Auth user cascades to the membership. A supported Auth invitation consumes an administrator-approved role reservation. Member deactivation changes access while preserving the Auth account. The final active administrator is protected by a database trigger. |
 | `categories` | Editable event classification with a unique slug, English and French names, and display order. A project has one primary category when published. |
 | `event_series` | Recurring event brand with a unique slug, bilingual title and description, status, and display order. An edition is a project linked to the series. Snowy Après shares this structure. |
 | `projects` | Shared slug, bilingual titles and descriptions, optional bilingual BOUPROD involvement, one category, optional series, event date and optional end date, venue, location, attendance, featured flag, optional featured order, portfolio display order, status, and publication timestamp. |

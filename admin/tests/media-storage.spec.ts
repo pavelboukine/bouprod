@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
@@ -1722,5 +1723,146 @@ test('Capability covers and ordered portfolio links use the private Storage and 
     sql(`delete from capabilities where id in ('${capability}','${wedding}');
       delete from projects where id in ('${first}','${second}','${hidden}');
       delete from event_series where id='${series}'; delete from categories where id='${category}';`)
+  }
+})
+
+test('Editorial lifecycle and anonymous handoff use the same published project and relationships', async ({ page }) => {
+  test.setTimeout(80_000)
+  const [category, series, project, organization, cap, music, ...quotes] = Array.from({ length: 9 }, () => randomUUID())
+  const prefix = fixture + '-lifecycle'
+  const short = project.slice(0, 8)
+  const title = 'Lifecycle ' + short
+  const bilingual = { title_en: title, title_fr: 'Cycle de vie ' + short, description_en: 'English copy', description_fr: 'Texte français' }
+  const handoff = readFileSync(new URL('../../docs/FRONTEND_HANDOFF.md', import.meta.url), 'utf8')
+  const examples = handoff.split('\n').filter(line => line.startsWith('GET /rest/v1/'))
+  const bucket = anonymous.storage.from(mediaBucket)
+  try {
+    await editor.from('categories').insert({ id: category, slug: prefix, name_en: 'Fixture category', name_fr: 'Catégorie test' }).throwOnError()
+    await editor.from('event_series').insert({ id: series, slug: prefix, ...bilingual }).throwOnError()
+    await editor.from('projects').insert({ id: project, slug: prefix, category_id: category, event_series_id: series,
+      event_date: '2028-06-16', ...bilingual }).throwOnError()
+    await openLibrary(page, 'editor')
+    const photo = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 780
+      canvas.height = 480
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#5b5268'
+      context.fillRect(0, 0, 780, 480)
+      return canvas.toDataURL().split(',')[1]
+    }), 'base64')
+    const filenames = [prefix + '-cover.png', prefix + '-gallery.png']
+    await page.getByLabel('Choose media files').setInputFiles(filenames.map(name => ({ name, mimeType: 'image/png', buffer: photo })))
+    await expect(page.getByText('2 complete, 0 failed.')).toBeVisible()
+    const assets = (await editor.from('media_assets').select('id,object_path,thumbnail_object_path,original_filename')
+      .in('original_filename', filenames).throwOnError()).data!
+    const cover = assets.find(asset => asset.original_filename === filenames[0])!
+    const gallery = assets.find(asset => asset.original_filename === filenames[1])!
+    expect(cover.thumbnail_object_path).toBeTruthy()
+    await editor.rpc('save_project_media', { target_project: project, expected_gallery: [], gallery: [cover.id, gallery.id], cover: cover.id }).throwOnError()
+    await editor.rpc('save_project_media', { target_project: project, expected_cover: cover.id, cover: cover.id,
+      expected_gallery: [cover.id, gallery.id], gallery: [gallery.id, cover.id] }).throwOnError()
+    await editor.from('organizations').insert({ id: organization, name: title, status: 'published', is_featured: true }).throwOnError()
+    await editor.from('project_organizations').insert({ organization_id: organization, project_id: project, relationship: 'sponsor' }).throwOnError()
+    await editor.from('testimonials').insert(['production', 'weddings', 'general'].map((placement, index) => ({
+      id: quotes[index], display_name: title, quote_en: 'English quote', quote_fr: 'Témoignage français',
+      original_language: 'fr', placement, project_id: project, organization_id: organization,
+      is_featured: true, permission_to_publish: true, status: 'published',
+    }))).throwOnError()
+    await editor.from('capabilities').insert({ id: cap, ...bilingual, placement: 'both', status: 'published' }).throwOnError()
+    await editor.rpc('save_capability_projects', { target_capability: cap, expected_order: [], desired_order: [project] }).throwOnError()
+    await editor.from('dj_sets').insert({ id: music, title, project_id: project, status: 'published', is_featured: true,
+      youtube_video_id: randomBytes(9).toString('base64url').slice(0, 11), thumbnail_asset_id: cover.id }).throwOnError()
+
+    await page.goto(`/projects/${project}/preview`)
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'French' }).click()
+    await expect(page.getByRole('heading', { name: bilingual.title_fr, exact: true })).toBeVisible()
+    expect((await anonymous.from('projects').select('id').eq('id', project).throwOnError()).data).toEqual([])
+    await editor.from('projects').update({ status: 'published', is_featured: true }).eq('id', project).throwOnError()
+    expect((await anonymous.from('projects').select('id').eq('id', project).throwOnError()).data).toEqual([])
+    const seriesRow = (await editor.from('event_series').select('updated_at').eq('id', series).single().throwOnError()).data!
+    await editor.rpc('set_event_series_publication', { target_series: series, expected_updated_at: seriesRow.updated_at,
+      expected_published_editions: 1, next_status: 'published' }).throwOnError()
+
+    expect(examples.length).toBe(23)
+    for (const example of examples) {
+      const path = example.slice(4).replaceAll('live-events', prefix).replaceAll('example-project', prefix)
+        .replaceAll('snowy-apres', prefix).replaceAll('example-edition', prefix).replaceAll('<project-id>', project)
+        .replaceAll('<capability-id>', cap)
+      const url = new URL(api + path)
+      const name = url.pathname.split('/').at(-1)
+      if (name === 'projects') url.searchParams.set('id', 'eq.' + project)
+      if (name === 'categories' || name === 'event_series') url.searchParams.set('slug', 'eq.' + prefix)
+      if (name === 'organizations') url.searchParams.set('id', 'eq.' + organization)
+      if (name === 'public_testimonials') url.searchParams.set('id', `in.(${quotes.join(',')})`)
+      if (name === 'capabilities') url.searchParams.set('id', 'eq.' + cap)
+      if (name === 'dj_sets') url.searchParams.set('id', 'eq.' + music)
+      const response = await fetch(url, { headers: { apikey: status.PUBLISHABLE_KEY }, signal: AbortSignal.timeout(8000) })
+      expect(response.status, 'Frontend query for ' + name).toBe(200)
+      const rows = await response.json()
+      if (url.searchParams.get('offset')) { expect(rows).toEqual([]); continue }
+      expect(rows.length, 'Fixture returned by ' + name).toBeGreaterThan(0)
+      if (url.searchParams.has('gallery.order')) {
+        expect(rows[0].gallery.map((entry: { media_assets: { object_path: string } }) => entry.media_assets.object_path))
+          .toEqual([gallery.object_path, cover.object_path])
+      }
+      if (url.searchParams.has('capability_projects.order')) {
+        expect(rows[0].capability_projects[0].project).toMatchObject({ id: project, title_fr: bilingual.title_fr })
+      }
+      if (url.searchParams.has('project_organizations.relationship')) {
+        expect(rows[0].project_organizations[0]).toMatchObject({ relationship: 'sponsor', organizations: { name: title } })
+      }
+    }
+
+    const nav: [string, RegExp][] = [
+      ['/', /^Overview$/], ['/projects', /^Projects$/], ['/categories', /^Categories$/], ['/event-series', /^Event series$/],
+      ['/media', /^Media library$/], ['/projects/featured', /^Featured work$/], ['/organizations', /^Partners & Clients$/],
+      ['/testimonials', /^Testimonials$/], ['/music', /^Music$/], ['/capabilities', /^Capabilities$/], ['/inquiries', /^Inquiries$/],
+    ]
+    for (const [path, heading] of nav) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+      const review = process.env.BOUPROD_REVIEW_SCREENSHOTS
+      if (review && path === '/media') {
+        await page.getByRole('searchbox', { name: 'Search filenames' }).fill(prefix)
+        await expect(page.getByText(filenames[0], { exact: true })).toBeVisible()
+      }
+      for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        expect(await page.locator('body').evaluate(body => body.scrollWidth), path).toBeLessThanOrEqual(width)
+        if (review && path !== '/inquiries') {
+          // Mask library previews so a development asset never enters these artifacts.
+          const images = page.locator('main img').filter({ visible: true })
+          const tag = path.slice(1).replaceAll('/', '-') || 'overview'
+          await page.locator('main').screenshot({ path: `${review}/review-${tag}-${width}.png`, mask: [images], maskColor: '#33343a' })
+        }
+      }
+    }
+
+    const signed = await bucket.createSignedUrl(cover.object_path!, 120)
+    expect(signed.error).toBeNull()
+    const updatedSeries = (await editor.from('event_series').select('updated_at').eq('id', series).single().throwOnError()).data!
+    await editor.rpc('set_event_series_publication', { target_series: series, expected_updated_at: updatedSeries.updated_at,
+      expected_published_editions: 1, next_status: 'archived' }).throwOnError()
+    for (const [table, identifier, value] of [
+      ['projects', 'id', project], ['dj_sets', 'id', music], ['public_testimonials', 'id', quotes[0]], ['capability_projects', 'capability_id', cap],
+    ]) {
+      const result = await fetch(api + '/rest/v1/' + table + '?select=' + identifier + '&' + identifier + '=eq.' + value,
+        { headers: { apikey: status.PUBLISHABLE_KEY }, signal: AbortSignal.timeout(8000) })
+      expect(result.ok).toBe(true)
+      expect(await result.json()).toEqual([])
+    }
+    expect((await anonymous.from('capabilities').select('id').eq('id', cap).throwOnError()).data).toEqual([{ id: cap }])
+    expect((await bucket.createSignedUrl(cover.object_path!, 120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(cover.thumbnail_object_path!, 120)).error).toBeTruthy()
+    expect((await fetch(signed.data!.signedUrl)).ok).toBe(true)
+    expect((await editor.storage.from(mediaBucket).download(cover.object_path!)).error).toBeNull()
+    expect((await editor.from('project_media').select('media_asset_id').eq('project_id', project).throwOnError()).data?.length).toBe(3)
+  } finally {
+    sql(`begin; delete from testimonials where id in ('${quotes.join("','")}');
+      delete from dj_sets where id='${music}'; delete from capabilities where id='${cap}';
+      delete from projects where id='${project}'; delete from organizations where id='${organization}';
+      delete from event_series where id='${series}'; delete from categories where id='${category}'; commit;`)
   }
 })

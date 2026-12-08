@@ -9,4 +9,10 @@ export const supabase = isApiUrl(url) && isClientKey(key)
   ? createClient<Database>(url, key, { auth: { detectSessionInUrl: false, storageKey: 'bouprod-admin-auth' } })
   : null
 
+export function createAccountLinkClient() {
+  return createClient<Database>(url, key, {
+    auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false, storageKey: 'bouprod-account-link' },
+  })
+}
+
 export type AdminClient = NonNullable<typeof supabase>
