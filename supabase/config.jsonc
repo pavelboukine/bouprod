@@ -465,6 +465,11 @@
     // },
   },
 
+  "functions": {
+    "submit-inquiry": { "verify_jwt": false },
+    "inquiry-notifications": { "verify_jwt": false },
+  },
+
   "analytics": {
     "enabled": true,
     "port": 55327,

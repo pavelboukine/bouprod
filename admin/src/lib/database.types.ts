@@ -104,6 +104,40 @@ isOneToOne: false
                   Relationships: [
 
                   ]
+                },"inquiries": {
+                  Row: {
+                    "attendance": number | null,"capability_context": Json | null,"created_at": string,"email": string,"event_date": string | null,"event_type": string | null,"first_name": string,"id": string,"inquiry_type": string,"internal_note": string | null,"language": string,"last_name": string,"message": string,"organization": string | null,"partner_name": string | null,"phone": string | null,"project_context": Json | null,"selected_capabilities": NonNullable<Json>,"source": string | null,"status": string,"updated_at": string,"venue": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attendance"?: number | null,"capability_context"?: Json | null,"created_at"?: string,"email": string,"event_date"?: string | null,"event_type"?: string | null,"first_name": string,"id"?: string,"inquiry_type": string,"internal_note"?: string | null,"language": string,"last_name": string,"message": string,"organization"?: string | null,"partner_name"?: string | null,"phone"?: string | null,"project_context"?: Json | null,"selected_capabilities"?: NonNullable<Json>,"source"?: string | null,"status"?: string,"updated_at"?: string,"venue"?: string | null
+                  }
+                  Update: {
+                    "attendance"?: number | null,"capability_context"?: Json | null,"created_at"?: string,"email"?: string,"event_date"?: string | null,"event_type"?: string | null,"first_name"?: string,"id"?: string,"inquiry_type"?: string,"internal_note"?: string | null,"language"?: string,"last_name"?: string,"message"?: string,"organization"?: string | null,"partner_name"?: string | null,"phone"?: string | null,"project_context"?: Json | null,"selected_capabilities"?: NonNullable<Json>,"source"?: string | null,"status"?: string,"updated_at"?: string,"venue"?: string | null
+                  }
+                  Relationships: [
+
+                  ]
+                },"inquiry_notifications": {
+                  Row: {
+                    "attempts": number,"created_at": string,"inquiry_id": string,"last_attempt_at": string | null,"last_error": string | null,"lease_expires_at": string | null,"lease_id": string | null,"next_attempt_at": string,"sent_at": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"created_at"?: string,"inquiry_id": string,"last_attempt_at"?: string | null,"last_error"?: string | null,"lease_expires_at"?: string | null,"lease_id"?: string | null,"next_attempt_at"?: string,"sent_at"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "attempts"?: number,"created_at"?: string,"inquiry_id"?: string,"last_attempt_at"?: string | null,"last_error"?: string | null,"lease_expires_at"?: string | null,"lease_id"?: string | null,"next_attempt_at"?: string,"sent_at"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inquiry_notifications_inquiry_id_fkey"
+      columns: ["inquiry_id"]
+isOneToOne: true
+      referencedRelation: "inquiries"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"media_assets": {
                   Row: {
                     "alt_text_en": string | null,"alt_text_fr": string | null,"created_at": string,"credits": string | null,"duration_seconds": number | null,"external_id": string | null,"file_size_bytes": number | null,"height": number | null,"id": string,"media_type": string,"mime_type": string | null,"object_path": string | null,"original_filename": string | null,"provider": string | null,"storage_bucket": string | null,"thumbnail_object_path": string | null,"thumbnail_size_bytes": number | null,"updated_at": string,"width": number | null
@@ -291,10 +325,25 @@ isOneToOne: false
             "admin_membership_role":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"check_inquiry_receipt":
+{ Args: { "fingerprint": string,"request_key": string }; Returns: string
+                           },
+"claim_inquiry_notification":
+{ Args: { "manual"?: boolean,"target"?: string }; Returns: Json
+                           },
+"delete_inquiry":
+{ Args: { "target": string,"version": string }; Returns: boolean
+                           },
+"finish_inquiry_notification":
+{ Args: { "failure": string,"lease": string,"target": string }; Returns: boolean
+                           },
 "media_library_stats":
 { Args: Record<PropertyKey, never>; Returns: {
               "images": number,"stored_bytes": number,"total": number,"videos": number
             }[]
+                           },
+"prune_inquiry_receipts":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "save_capability_order":
 { Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
@@ -338,7 +387,10 @@ isOneToOne: false
         to: "event_series"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"submit_inquiry":
+{ Args: { "fingerprint": string,"payload": Json,"request_key": string,"sender_fingerprint": string }; Returns: Json
+                           }
           }
           Enums: {
             [_ in never]: never

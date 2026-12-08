@@ -76,6 +76,29 @@ RLS grants staff access to manage capabilities and their ordered project associa
 
 Capability edits and publication use the shared timestamps and optimistic edit-version check. The invoker ordering functions compare the saved ordered snapshots before applying changes atomically. A project association has a unique capability and project key. Cover uploads use the existing photo preparation and Media Library workflow. Publishing authorizes both cover variants through the existing private Storage policy.
 
+## Inquiry submission and review
+
+`submit-inquiry` is the public Edge Function. It accepts bounded JSON, validates all values, applies a honeypot and durable admission controls, and calls a service-only transaction. That transaction resolves optional references against publication and placement rules, then saves the inquiry, its notification, and its idempotency receipt together. Hidden, archived, wrong-placement, and missing references are omitted uniformly where applicable. The success response carries no database ID or client information.
+
+Inquiries and delivery rows use RLS. Active administrators and editors can read inquiries and delivery summaries. Staff can update only status and note, with the original edit timestamp protecting normal admin edits. An administrator-only RPC checks current eligibility, the saved edit version, and active delivery leases before deletion. The outbox cascades on deletion. The privileged connection stays in the Edge runtime. Raw body, notes, addresses, tokens, and upstream responses stay out of application logs and analytics.
+
+### Admission and retries
+
+Required UUID v4 request keys protect network retries for 48 hours. An HMAC of normalized content detects a changed submission under the same key. A separate HMAC of the normalized email supports five accepted submissions per sender per rolling hour alongside a 100-per-hour project limit. An advisory lock serializes receipt, limit and insert checks. The limits live in the admission migration and can be tuned with a reviewed migration. Receipts are pruned on submission and on worker runs. They retain no email or raw IP. Keep the hash secret stable over the retry window and coordinate any rotation. The function ignores forwarding headers and applies no IP-based limit, so users sharing a network have independent sender quotas. The HTTP layer caps body size at 32 KiB, allows five seconds for reading, and bounds upstream requests.
+
+Each accepted inquiry gets one pending delivery row. After committing, submission attempts to deliver the notification immediately. The worker can recover pending jobs and retry failures with delays of 2, 4, 8, and 16 minutes between automatic attempts. Automatic delivery stops after five attempts. Staff can retry saved failures after 30 seconds, with at most eight total attempts. The worker skips Spam records. A 90-second lease coordinates workers and lets abandoned attempts recover. Provider errors are stored as broad codes. **Sent** means the local capture or provider accepted the message.
+
+The local transport posts plain text to the existing BOUPROD Mailpit container, uses `.test` sender and recipient addresses, and includes the protected inquiry URL. The hosted path is designed for Resend with a stable per-inquiry provider idempotency key. A timeout after provider acceptance can leave an ambiguous attempt. The provider’s time-limited idempotency reduces duplicates. A retry after that window or on the local transport can deliver another email. Email copies and backups can outlive a deleted inquiry. [Resend idempotency](https://resend.com/changelog/idempotency-keys)
+
+### Inquiry production gates
+
+- Obtain approval to migrate and deploy against the dedicated hosted BOUPROD project. Keep the endpoint disabled until the controls below have been verified in the target environment.
+- Configure exact HTTPS frontend and admin origins in `INQUIRY_ALLOWED_ORIGINS`. Test browser preflight and rejected origins at the hosted gateway. The Edge Function independently checks the Origin header. Local Kong may emit its own wildcard header, so the HTTP status and server-side origin check determine whether the request is accepted.
+- Before enabling `INQUIRY_MODE=production`, configure the approved Turnstile site key in the frontend and secret and expected hostnames in the server runtime. The function verifies token, hostname, and action `inquiry`. Confirm hosted gateway volume protection and monitoring for invalid or rotating-address traffic. Honeypot and post-validation sender limits alone are local development safeguards. [Turnstile validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+- Approve the email provider, verify the BOUPROD sending domain, set the confirmed sender, recipient, HTTPS admin URL, and server-only API key, and verify delivery and Reply-To in a controlled hosted test. Local capture exercises the message and outbox without any outbound email. Production mode requires the hosted Edge runtime.
+- Schedule a trusted minute-by-minute invocation of `POST /functions/v1/inquiry-notifications` with JSON `{}` and the server bearer `INQUIRY_WORKER_TOKEN`. Store the token in the scheduler's secret store. A run claims up to three due jobs and prunes expired receipts. Test scheduler execution, recovery, queue capacity, and failure monitoring before launch. The checked-in code supplies the worker. Hosted scheduling remains to be configured. [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions)
+- Approve bilingual privacy wording, access to personal data, and retention for stored submissions, email copies, provider and platform logs, and backups. Verify that analytics and logging omit personal data. Manual deletion does not purge copies from these systems. Automatic destructive retention jobs require a separate approval.
+
 ## Media storage and delivery
 
 BOUPROD uses the private `bouprod-media` bucket, created by the [Storage migration](../supabase/migrations/20261204074243_secure_media_storage.sql). The bucket limit is 24 MiB per object. It accepts JPEG, PNG, WebP, MP4, and WebM MIME types. The admin prepares supported photographs locally before upload. TIFF, non-iPhone RAW, and MOV remain outside the current ingest workflow. Direct SVG upload needs a sanitization and delivery design. YouTube records use a provider ID and have no Storage object.
@@ -104,7 +127,7 @@ The pipeline renders a maximum 3840-pixel longest edge and a maximum 640-pixel t
 
 ## Administration authentication
 
-The independent React app uses Supabase email/password authentication and restores its session in the browser. Public signup is disabled in the local stack. An authenticated-only `admin_membership_role()` RPC returns the current caller’s active role or null through the private helper. The underlying membership table policies stay in effect. Navigation, session changes, renewed focus, and a 30-second interval while visible trigger role checks. Failed checks close the workspace. Database RLS continues to enforce authorization for every content operation. Team and Inquiries are planned modules with administrator-only route guards.
+The independent React app uses Supabase email/password authentication and restores its session in the browser. Public signup is disabled in the local stack. An authenticated-only `admin_membership_role()` RPC returns the current caller’s active role or null through the private helper. The underlying membership table policies stay in effect. Navigation, session changes, renewed focus, and a 30-second interval while visible trigger role checks. Failed checks close the workspace. Database RLS continues to enforce authorization for every content operation. Inquiries is available to active administrators and editors. The planned Team module retains its administrator-only guard.
 
 The overview uses RLS-backed reads for exact counts and the five most recently updated projects. The “Projects marked published” count uses project status for editorial tracking. Public visibility continues to depend on series publication where applicable.
 
@@ -138,7 +161,7 @@ Pavel owns backend architecture, Supabase, authentication and authorization, med
 - Matia will choose the public frontend stack. The admin deployment arrangement remains open.
 - Refine the public read contract with Matia, including locale selection, routing, and media delivery URLs.
 - Design invitations, recovery, and the team provisioning interface.
-- Decide how to enforce inquiry validation and abuse controls, deliver email, and handle retention and notification failures.
+- Verify the [inquiry production gates](#inquiry-production-gates), including hosted abuse protection, notification scheduling, email configuration, and retention approval.
 - Decide video conversion and hosting, broader HEIC support, and delivery strategy.
 - Confirm the Vercel production branch, preview behavior, and environment configuration before launch work.
 

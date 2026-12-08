@@ -104,7 +104,7 @@ test('administrator signs in, restores a session, opens a protected area, and si
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
-test('editor can use mobile navigation and cannot open team or inquiries', async ({ page }) => {
+test('editor can open the mobile inbox while Team remains administrator-only', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const browserErrors: string[] = []
   page.on('pageerror', error => browserErrors.push(error.name))
@@ -117,17 +117,17 @@ test('editor can use mobile navigation and cannot open team or inquiries', async
   await page.keyboard.press('Enter')
   const nav = page.getByRole('dialog')
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
-  await expect(nav.getByText('Inquiries')).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Inquiries' })).toBeVisible()
   await expect(nav.getByText('Team', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(nav).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeFocused()
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390)
 
-  for (const path of ['/team', '/inquiries']) {
-    await page.goto(path)
-    await expect(page.getByRole('heading', { name: 'Administrator access required' })).toBeVisible()
-  }
+  await page.goto('/team')
+  await expect(page.getByRole('heading', { name: 'Administrator access required' })).toBeVisible()
+  await page.goto('/inquiries')
+  await expect(page.getByRole('heading', { name: 'Inquiries' })).toBeVisible()
   expect(browserErrors).toEqual([])
 })
 

@@ -27,6 +27,8 @@ const DJSetEditor = lazy(() => import('@/pages/dj-set-editor'))
 const Capabilities = lazy(() => import('@/pages/capabilities'))
 const CapabilityOrder = lazy(() => import('@/pages/capabilities').then(module => ({ default: module.CapabilityOrder })))
 const CapabilityEditor = lazy(() => import('@/pages/capability-editor'))
+const Inquiries = lazy(() => import('@/pages/inquiries'))
+const InquiryDetail = lazy(() => import('@/pages/inquiry-detail'))
 const ProjectEditor = lazy(() => import('@/pages/project-editor'))
 
 function AccessLoading() {
@@ -110,7 +112,8 @@ function AdminRoutes({ client }: { client: AdminClient }) {
         <Route path="capabilities/new" element={<CapabilityEditor client={client} isAdmin={isAdmin} />} />
         <Route path="capabilities/:id" element={<CapabilityEditor client={client} isAdmin={isAdmin} />} />
         <Route path="team" element={<ModuleStatus name="Team" allowed={isAdmin} />} />
-        <Route path="inquiries" element={<ModuleStatus name="Inquiries" allowed={isAdmin} />} />
+        <Route path="inquiries" element={<Inquiries client={client} />} />
+        <Route path="inquiries/:id" element={<InquiryDetail client={client} isAdmin={isAdmin} />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

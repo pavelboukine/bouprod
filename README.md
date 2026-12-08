@@ -75,6 +75,21 @@ Regenerate the checked-in types after applying schema changes locally. Run this 
 supabase gen types typescript --schema public | sed -e 's/[[:blank:]]*$//' -e '1{/^$/d;}' > admin/src/lib/database.types.ts
 ```
 
+### Inquiries
+
+Active staff can open the [inquiry inbox](http://127.0.0.1:5174/inquiries), search submissions, change their saved status and internal note, and reply from their email application. Opening a record leaves its status as-is. Staff can retry a failed notification after its cooldown. Administrators can permanently delete closed or spam inquiries after confirmation. Use synthetic details when testing locally.
+
+For a first run, copy [the function environment example](supabase/functions/.env.example) to `supabase/functions/.env`. Set `INQUIRY_HASH_SECRET` and `INQUIRY_WORKER_TOKEN` to separate values from `openssl rand -hex 32`. Keep both in the ignored server environment file. Leave the synthetic `.test` mailboxes in place for local capture.
+
+With the local stack running, run these commands from the repository root. Leave the functions command running in its own terminal.
+
+```sh
+supabase migration up
+supabase functions serve --network-id bouprod-local --env-file supabase/functions/.env
+```
+
+The submission URL is `http://127.0.0.1:55321/functions/v1/submit-inquiry`. Check local notifications in [Mailpit](http://127.0.0.1:55324). The inquiry suite uses real Edge Functions and Mailpit. Run it with `BOUPROD_REUSE_ADMIN_SERVER=1 npm --prefix admin test -- inquiries.spec.ts` while Vite and the functions are serving. The full browser suite uses the same local services. Set `BOUPROD_VERIFY_MAIL_OUTAGE=1` for the optional outage check. It briefly pauses only the BOUPROD Mailpit container and restores it after confirming the inquiry was saved. See the [frontend submission contract](docs/FRONTEND_HANDOFF.md#inquiry-submissions) and [production gates](docs/ARCHITECTURE.md#inquiry-production-gates).
+
 ### Projects module
 
 The admin [Projects page](http://127.0.0.1:5174/projects) is available to active administrators and editors. Portfolio totals cover all projects visible to the signed-in user. The list searches English and French titles and venue names and filters by publication status, category, series, and featured status. List and grid share the same 12-record server pages. Date sorts put undated projects last, and title sort uses English then French fields. The grid loads cover thumbnails as cards enter view and uses a placeholder when a thumbnail is unavailable.

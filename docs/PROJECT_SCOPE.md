@@ -21,7 +21,7 @@ Snowy Après at Camp Fortune is the flagship original event and part of the comp
 
 Build a lightweight custom administration dashboard for Pavel, Matia, and future staff. It should manage projects, media uploads and organization, event series and editions, featured selections, portfolio order, publication, partners and sponsors, testimonials, DJ sets, capabilities, incoming inquiries, and authorized team access. Administrator and editor permissions are defined in the [content authorization matrix](ARCHITECTURE.md#content-authorization).
 
-Use one inquiry flow with a selectable type. Default to general from Home, production from Production, and wedding from Weddings. Sponsorship is a possible Snowy Après default if that inquiry type is adopted. Visitors can override the default. Store submissions securely and notify BOUPROD by email.
+Use one bilingual inquiry flow with a selectable General, Production, or Wedding type. Preselect the type from the page or service when useful and let visitors change it. Support optional public project and capability context. BOUPROD uses submitted contact information to respond to the inquiry. Marketing consent, final privacy wording, and retention follow separate decisions.
 
 ## Excluded functionality
 

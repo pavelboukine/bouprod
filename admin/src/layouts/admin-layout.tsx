@@ -19,7 +19,7 @@ const administration = [
 function Navigation({ role }: { role: TeamRole }) {
   const groups = [
     { name: 'Workspace', items: [] },
-    { name: 'Additional content', items: role === 'administrator' ? [{ label: 'Inquiries', icon: Archive }] : [] },
+    { name: 'Additional content', items: [] },
     { name: 'Administration', items: role === 'administrator' ? administration : administration.slice(1) },
   ]
   return (
@@ -41,6 +41,7 @@ function Navigation({ role }: { role: TeamRole }) {
             <NavLink to="/capabilities" className="nav-row"><Layers /> Capabilities</NavLink>
             <NavLink to="/testimonials" className="nav-row"><CircleHelp /> Testimonials</NavLink>
             <NavLink to="/music" className="nav-row"><AudioLines /> Music</NavLink>
+            <NavLink to="/inquiries" className="nav-row"><Archive /> Inquiries</NavLink>
           </>}
           {group.items.length > 0 && <ul>
             {group.items.map(({ label, icon: Icon }) => (

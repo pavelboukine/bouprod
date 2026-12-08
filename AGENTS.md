@@ -6,6 +6,7 @@
 - Pavel owns backend, administration, content operations, and deployment support. Matia owns the public frontend stack and creative implementation. Coordinate changes to their shared content contract.
 - Keep backend logic independent of the public frontend. Use TypeScript where applicable and favor simple implementations.
 - Keep privileged credentials server-side and local environment files out of Git. Validate untrusted inputs. Enforce access through database and Storage policies. Restrict public access to published, public content.
+- Treat inquiries and internal notes as private business data. Keep real client details out of logs, analytics, fixtures, screenshots, and Git. Test notifications with synthetic `.test` addresses and local capture.
 - Record architectural decisions and label proposals in the relevant docs. Verify changes through normal entry points where available, run `git diff --check`, and report assumptions, blockers, and testing limits.
 
 ## Administration UX

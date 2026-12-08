@@ -13,6 +13,8 @@ Project is the primary content entity. The [core migration](../supabase/migratio
 | `organizations` | Reusable organization name, optional HTTP(S) website, optional bilingual descriptions, optional image logo, status, homepage flag, and homepage order. Names are unique ignoring capitalization and surrounding spaces. |
 | `project_organizations` | One association per organization and project. The relationship can be client, sponsor, production partner, creative collaborator, or venue partner. Lower display order comes first, then organization ID. |
 | `testimonials` | Client display name, optional localized subtitles, verbatim English and French quote fields, original language, placement, homepage flag, display order, status, permission confirmation, and timestamps. Optional project and organization references use restrictive foreign keys. |
+| `inquiries` | Private client contact, inquiry type, message, language, optional event details, validated public context snapshots, status, an internal note, and timestamps. |
+| `inquiry_notifications` | Private outbox with one row per inquiry, delivery state, attempt count, retry deadline, lease, and safe outcome details. |
 | `capabilities` | Bilingual titles and descriptions, website placement, optional cover, display order, publication status, and timestamps. |
 | `capability_projects` | Ordered portfolio project associations. Each capability and project pair appears once. |
 | `dj_sets` | Shared title, artist name, unique YouTube ID, optional bilingual descriptions, date, location, genre, image thumbnail, and project link. The Music feature flag, display order, publication status, and timestamps follow the editorial workflow. |
@@ -47,10 +49,16 @@ A draft can be empty and defaults to `production`. Publication requires nonblank
 
 The optional cover references a BOUPROD library image. Related projects have a per-capability order. Staff can associate private projects. Public clients see the capability when it is published and each association only when its project is effectively public. Archive or return to draft to hide a capability while keeping its data. Deleting either parent removes only its junction rows. Deleting a capability preserves its cover and stored files.
 
+## Inquiries
+
+Production, Wedding, and General use the same storage model. Only the names, email, type, language, and message are required. Event dates use a date-only column. Staff can update status and a private internal note. Status is New initially and can be set to In progress, Closed, or Spam. Opening a record leaves the saved status in place.
+
+Optional snapshots hold the validated ID and bilingual titles of the public project, originating capability, and selected capabilities. A project snapshot also stores the public slug. The server builds these snapshots at submission so history survives renames, unpublishing, and deletions. An administrator can permanently delete Closed or Spam records after confirmation. The notification row is deleted with the inquiry, while public content is independent. Submission receipts contain temporary opaque keyed fingerprints and expire independently.
+
 ## Deletion and media
 
 Administrators can permanently delete draft or archived projects through the admin. Deleting a project removes its link rows and preserves reusable assets and stored objects. Foreign keys prevent deletion of a referenced asset, category, or series. Category and series deletion requires an active administrator. Staff can change project associations before deletion. Organization deletion is restricted while any project references it. Deleting an unused organization preserves the logo asset and its stored variants. Public media metadata becomes visible when a visible project references it or a public organization, DJ set, or capability references it as a logo, thumbnail, or cover. A private project that reuses the same asset stays private. The private media bucket uses the same visibility chain for signing and reads. Persist bucket and immutable object paths. Keep signed URLs in memory for delivery. Use filenames suitable for public metadata on assets linked to public projects. See [media storage and delivery](ARCHITECTURE.md#media-storage-and-delivery).
 
 ## Deferred
 
-Inquiries, additional homepage configuration, and large video handling remain open. Category seed records, localized routes, and the final video strategy remain open.
+Additional homepage configuration, and large video handling remain open. Category seed records, localized routes, and the final video strategy remain open.
