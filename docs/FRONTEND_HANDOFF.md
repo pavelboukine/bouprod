@@ -10,7 +10,7 @@ Use the Supabase Data API at `SUPABASE_URL/rest/v1` with the environment's publi
 
 - Use `projects` for the portfolio and filter `is_featured=eq.true` for Home. The portfolio sorts by `display_order`, then slug and ID. Home uses `featured_order` first with unpositioned items last, then the same portfolio tie-breakers. Draft and archived projects are hidden. Published editions also require a published `event_series`. A draft or archived series and its editions are hidden from public reads, including reads that query a project directly.
 - Shared slugs identify projects, categories, and series. Render the matching `_en` or `_fr` copy. Published project and series titles and descriptions are available in both languages. Optional fields may be null.
-- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association or public organization logo reference. Use the private Storage delivery contract below for hosted assets.
+- Embed `categories`, `event_series`, and `project_media` using foreign-key relationships. Gallery items have a display order and the cover uses `placement=cover`. `media_assets` returns metadata through a visible project association or an eligible public organization logo, DJ set thumbnail, or capability cover. Use the private Storage delivery contract below for hosted assets.
 - Snowy Après can use its own layout with the same series and editions data. Localized routes, homepage configuration, the public Music layout, and the inquiry submission contract remain open.
 
 ### Example API paths
@@ -73,6 +73,21 @@ Include `id` when reading a public project to use the last query. Use `descripti
 Validate the ID against eleven ASCII letters, digits, underscores, or hyphens before constructing URLs. Use `https://www.youtube-nocookie.com/embed/VIDEO_ID?autoplay=0` after a visitor requests the player. Include a referrer for the embed and keep an external `https://www.youtube.com/watch?v=VIDEO_ID` fallback. A syntactically valid ID may point to a private, unavailable, deleted, or embedding-restricted video. [YouTube embed help](https://support.google.com/youtube/answer/171780?hl=en)
 
 Use a signed custom thumbnail when supplied, preferring its thumbnail path over the full-size path. Otherwise use `https://i.ytimg.com/vi/VIDEO_ID/hqdefault.jpg` and show a neutral placeholder if it fails. Keep previews consistently 16:9 without altering the stored asset. Both custom image variants follow the same public visibility rules. [YouTube thumbnail format](https://developers.google.com/youtube/data/getting-started)
+
+## Capabilities
+
+Read from `capabilities` with the anonymous publishable client. Production includes `production` and `both`. Weddings includes `weddings` and `both`. The `both` filter alone shows only shared offerings. The same capability keeps its ID and order across both placements. Use the stable UUID if the frontend needs to retrieve one record. Route and presentation choices remain with Matia.
+
+```text
+GET /rest/v1/capabilities?placement=in.(production,both)&select=id,title_en,title_fr,description_en,description_fr,cover:media_assets!capabilities_cover_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr)&order=display_order.asc,id.asc
+GET /rest/v1/capabilities?placement=in.(weddings,both)&select=id,title_en,title_fr,description_en,description_fr,cover:media_assets!capabilities_cover_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr)&order=display_order.asc,id.asc
+GET /rest/v1/capabilities?placement=eq.both&select=id,title_en,title_fr,description_en,description_fr,cover:media_assets!capabilities_cover_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr)&order=display_order.asc,id.asc
+GET /rest/v1/capabilities?id=eq.<capability-id>&select=id,title_en,title_fr,description_en,description_fr,cover:media_assets!capabilities_cover_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr),capability_projects(display_order,project:projects(id,slug,title_en,title_fr,event_date))&capability_projects.order=display_order.asc,project_id.asc
+```
+
+Choose the matching `_en` or `_fr` title and description. Both languages are available for published capabilities. An empty collection or absent individual record returns `[]`. A missing cover returns `null`. Sign cover paths with the media delivery procedure below, preferring the thumbnail for small displays. Use the full path for large views or when the thumbnail is absent.
+
+The individual query returns related projects in their configured order. A published capability with no effectively public projects returns an empty `capability_projects` array. Private projects and editions hidden by their series are omitted along with their junction records. Read each visible project by its slug via the portfolio contract above to retrieve its media.
 
 ## Public media delivery
 

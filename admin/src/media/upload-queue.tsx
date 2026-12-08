@@ -27,7 +27,7 @@ export function UploadQueue({ client, onUploaded, attach, onActivityChange, imag
   onUploaded?: () => void
   attach?: (asset: Tables<'media_assets'>) => Promise<void>
   onActivityChange?: (active: boolean) => void
-  imagePurpose?: 'logo' | 'thumbnail'
+  imagePurpose?: 'logo' | 'thumbnail' | 'cover'
   disabled?: boolean
 }) {
   const imageOnly = Boolean(imagePurpose)

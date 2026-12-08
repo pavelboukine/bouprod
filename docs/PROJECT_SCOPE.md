@@ -12,14 +12,14 @@ Snowy Après at Camp Fortune is the flagship original event and part of the comp
 
 - Use distinct pages with clearly defined sections. Proposed navigation includes Home, Work / Portfolio, Production, Experiences, Snowy Après, Weddings, Music, About, and Contact. Final navigation and page structure remain open.
 - Support English and French. Feature curated flagship projects on Home and provide a larger completed-work archive in the portfolio.
-- Support client logos, partners, sponsors, verified achievements, and wedding testimonials. Direct visitors to consultations and custom inquiries.
+- Support client logos, partners, sponsors, verified achievements, and wedding testimonials. Manage bilingual service and production capability copy for Production, Weddings, or both, with optional examples from the portfolio. Direct visitors to consultations and custom inquiries.
 - Use existing monochromatic branding and glyph, deep RGB gradients, cinematic photography and footage, experimental motion, and production-oriented visual storytelling. Matia owns final visual decisions.
 - Give Weddings a luxury-inspired treatment with brighter colours, softer gradients, elegant typography, and floral influences while retaining a connection to BOUPROD.
 - Give Snowy Après a dedicated immersive experience with its founding story, past editions, galleries, recaps, artist lineups, and sponsors. Include upcoming edition information when applicable. The homepage has no requirement for a dedicated upcoming-events section. Instagram integration is optional and undecided.
 
 ## Administration and inquiries
 
-Build a lightweight custom administration dashboard for Pavel, Matia, and future staff. It should manage projects, media uploads and organization, event series and editions, featured selections, portfolio order, publication, partners and sponsors, testimonials, DJ sets, incoming inquiries, and authorized team access. Administrator and editor permissions are defined in the [content authorization matrix](ARCHITECTURE.md#content-authorization).
+Build a lightweight custom administration dashboard for Pavel, Matia, and future staff. It should manage projects, media uploads and organization, event series and editions, featured selections, portfolio order, publication, partners and sponsors, testimonials, DJ sets, capabilities, incoming inquiries, and authorized team access. Administrator and editor permissions are defined in the [content authorization matrix](ARCHITECTURE.md#content-authorization).
 
 Use one inquiry flow with a selectable type. Default to general from Home, production from Production, and wedding from Weddings. Sponsorship is a possible Snowy Après default if that inquiry type is adopted. Visitors can override the default. Store submissions securely and notify BOUPROD by email.
 

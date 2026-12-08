@@ -125,6 +125,12 @@ Use **Optional set details** to add recording information, genre, descriptions, 
 
 **Feature in Music** selects sets for prominent placement within Music. **Arrange DJ sets** sets the display order for both the full list and the featured selection. Administrators can delete a draft or archived set without affecting its project or thumbnail. Clear the set’s association explicitly if it blocks project deletion.
 
+### Capabilities
+
+Open **Capabilities** to create a draft and add English and French titles and descriptions. Choose **Production**, **Weddings**, or **Both**. Save all four text fields before publishing. **Arrange capabilities** sets the shared display order across both sections.
+
+Use **Cover image** to select or upload a photo through the Media Library. Save to apply a selected or cleared cover. Changing a cover preserves the library asset and its files. After creating the draft, use **Select projects** to attach and order portfolio examples. Associations save immediately. Visitors see only effectively public projects. Archiving keeps all copy, images, and associations. Administrators can permanently delete a draft or archived capability while preserving its projects and media.
+
 ### Media library
 
 Open the [Media library](http://127.0.0.1:5174/media) to drop or choose multiple files, browse assets, preview photos and clips, or edit English and French alternative text and credits. Photos are prepared in the browser before upload. JPEG, PNG, WebP and Apple iPhone DNG are supported on the tested desktop browser path. HEIC/HEIF requires a browser with native decoding, such as recent Safari. Source photos can be up to 100 MiB. Stored variants and direct MP4/WebM clips are limited to 24 MiB each. Leave the page open during transfers and use the individual retry actions for interrupted jobs. Completed assets survive refresh, while the in-progress queue does not.

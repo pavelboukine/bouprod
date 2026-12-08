@@ -9,8 +9,8 @@ import { mediaPageQuery, mediaPageSize } from './media-queries'
 
 type Asset = Tables<'media_assets'>
 
-export function MediaPicker({ client, cover, logo = false, thumbnail = false, associated, currentCover, onClose, onSelect }: {
-  client: AdminClient; cover: boolean; logo?: boolean; thumbnail?: boolean; associated: Set<string>; currentCover?: string
+export function MediaPicker({ client, cover, logo = false, thumbnail = false, capabilityCover = false, associated, currentCover, onClose, onSelect }: {
+  client: AdminClient; cover: boolean; logo?: boolean; thumbnail?: boolean; capabilityCover?: boolean; associated: Set<string>; currentCover?: string
   onClose: () => void; onSelect: (assets: Asset[]) => Promise<void>
 }) {
   const [search, setSearch] = useState('')
@@ -33,7 +33,7 @@ export function MediaPicker({ client, cover, logo = false, thumbnail = false, as
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
     const request = mediaPageQuery(client, query)
-    if (logo || thumbnail) request.eq('storage_bucket', 'bouprod-media')
+    if (logo || thumbnail || capabilityCover) request.eq('storage_bucket', 'bouprod-media')
     void request.abortSignal(signal).then(response => {
       if (controller.signal.aborted) return
       if (response.status === 416 && query.page) setQuery(current => ({ ...current, page: 0 }))
@@ -41,7 +41,7 @@ export function MediaPicker({ client, cover, logo = false, thumbnail = false, as
       else setResult({ query, count: response.count, assets: response.data })
     })
     return () => controller.abort()
-  }, [client, query, retry, logo, thumbnail])
+  }, [client, query, retry, logo, thumbnail, capabilityCover])
 
   const current = result && result !== 'error' && result.query === query && search.trim() === query.search ? result : null
   const chosen = selected.filter(asset => cover ? asset.id !== currentCover : !associated.has(asset.id))
@@ -64,7 +64,7 @@ export function MediaPicker({ client, cover, logo = false, thumbnail = false, as
     <SheetContent className="media-details gallery-picker" side="right">
       <header>
         <SheetTitle>{thumbnail ? 'Choose custom thumbnail' : logo ? 'Choose organization logo' : cover ? 'Choose cover image' : 'Select from Media Library'}</SheetTitle>
-        <SheetDescription>{thumbnail ? 'Choose an image for this DJ set.' : logo ? 'Choose one image to use as the organization logo.' : cover ? 'Choose one image to represent this project.' : 'Choose reusable assets to add to this gallery.'}</SheetDescription>
+        <SheetDescription>{capabilityCover ? 'Choose one image to use as the capability cover.' : thumbnail ? 'Choose an image for this DJ set.' : logo ? 'Choose one image to use as the organization logo.' : cover ? 'Choose one image to represent this project.' : 'Choose reusable assets to add to this gallery.'}</SheetDescription>
       </header>
       <div className="project-controls">
         <label className="field">Search filenames<Input type="search" value={search} maxLength={120} onChange={event => {

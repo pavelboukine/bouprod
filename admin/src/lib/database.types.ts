@@ -4,7 +4,53 @@ export type Database = {
 
   "public": {
           Tables: {
-            "categories": {
+            "capabilities": {
+                  Row: {
+                    "cover_asset_id": string | null,"created_at": string,"description_en": string | null,"description_fr": string | null,"display_order": number,"id": string,"placement": string,"published_at": string | null,"status": string,"title_en": string | null,"title_fr": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cover_asset_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"id"?: string,"placement"?: string,"published_at"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "cover_asset_id"?: string | null,"created_at"?: string,"description_en"?: string | null,"description_fr"?: string | null,"display_order"?: number,"id"?: string,"placement"?: string,"published_at"?: string | null,"status"?: string,"title_en"?: string | null,"title_fr"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "capabilities_cover_asset_id_fkey"
+      columns: ["cover_asset_id"]
+isOneToOne: false
+      referencedRelation: "media_assets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"capability_projects": {
+                  Row: {
+                    "capability_id": string,"display_order": number,"project_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "capability_id": string,"display_order"?: number,"project_id": string
+                  }
+                  Update: {
+                    "capability_id"?: string,"display_order"?: number,"project_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "capability_projects_capability_id_fkey"
+      columns: ["capability_id"]
+isOneToOne: false
+      referencedRelation: "capabilities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "capability_projects_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"categories": {
                   Row: {
                     "created_at": string,"display_order": number,"id": string,"name_en": string,"name_fr": string,"slug": string,"updated_at": string
                   }
@@ -249,6 +295,12 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "images": number,"stored_bytes": number,"total": number,"videos": number
             }[]
+                           },
+"save_capability_order":
+{ Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined
+                           },
+"save_capability_projects":
+{ Args: { "desired_order": (string)[],"expected_order": (string)[],"target_capability": string }; Returns: undefined
                            },
 "save_dj_set_order":
 { Args: { "desired_order": (string)[],"expected_order": (string)[] }; Returns: undefined

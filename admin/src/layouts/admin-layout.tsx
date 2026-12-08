@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
 import {
   Archive, AudioLines, CalendarRange, ChevronDown, CircleHelp, Film, FolderOpen,
-  Images, LayoutDashboard, LogOut, Menu, Settings, Tags, Users,
+  Images, Layers, LayoutDashboard, LogOut, Menu, Settings, Tags, Users,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -38,6 +38,7 @@ function Navigation({ role }: { role: TeamRole }) {
             </>
           )}
           {group.name === 'Additional content' && <>
+            <NavLink to="/capabilities" className="nav-row"><Layers /> Capabilities</NavLink>
             <NavLink to="/testimonials" className="nav-row"><CircleHelp /> Testimonials</NavLink>
             <NavLink to="/music" className="nav-row"><AudioLines /> Music</NavLink>
           </>}
@@ -59,7 +60,7 @@ export default function AdminLayout({ client, email, role }: { client: AdminClie
   const { pathname } = useLocation()
   const pageTitle = ({
     media: 'Media library', projects: 'Projects', categories: 'Categories', 'event-series': 'Event series',
-    team: 'Team', inquiries: 'Inquiries', organizations: 'Partners & Clients', testimonials: 'Testimonials', music: 'Music',
+    team: 'Team', inquiries: 'Inquiries', organizations: 'Partners & Clients', testimonials: 'Testimonials', music: 'Music', capabilities: 'Capabilities',
   } as Record<string, string>)[pathname.split('/')[1]] ?? 'Overview'
   const roleLabel = role === 'administrator' ? 'Administrator' : 'Editor'
   return (

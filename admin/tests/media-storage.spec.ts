@@ -241,7 +241,7 @@ async function openLibrary(page: import('@playwright/test').Page, label: string)
     ;(input as HTMLInputElement).value = value
   }, password)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  if (label === 'nonmember') {
+  if (label === 'nonmember' || label === 'inactive') {
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
     return
   }
@@ -1399,6 +1399,328 @@ test('DJ set thumbnails reuse media and follow set and project visibility in Sto
     expect(sql(`select count(*) from project_media where project_id='${project}' and media_asset_id='${registered.id}';`)).toBe('1')
   } finally {
     sql(`delete from dj_sets where id='${set}'; delete from projects where id='${project}';
+      delete from event_series where id='${series}'; delete from categories where id='${category}';`)
+  }
+})
+
+test('Capabilities protect editing, apply bilingual publication and filter by website placement', async ({ page }) => {
+  test.setTimeout(60_000)
+  page.setDefaultTimeout(12_000)
+  const ids = [randomUUID(), randomUUID()]
+  const token = ids[0].slice(0, 8)
+  const extra = Array.from({ length: 25 }, () => randomUUID())
+  const names = [`Production ${token}`, `Wedding ${token}`, `Both ${token}`]
+  const en = page.getByLabel('English title', { exact: true })
+  const enDescription = page.getByLabel('English description', { exact: true })
+  const save = page.getByRole('button', { name: 'Save changes', exact: true })
+  const publish = page.getByRole('button', { name: 'Publish capability', exact: true })
+  const heading = page.getByRole('heading', { name: 'Capabilities', exact: true })
+  const publicRows = () => anonymous.from('capabilities').select('id,title_en,title_fr,description_en,description_fr,placement')
+    .in('id', ids).order('display_order').order('id').throwOnError()
+  const existing = Number(sql('select count(*) from capabilities;'))
+
+  try {
+    await page.goto('/capabilities')
+    await expect(page).toHaveURL(/\/sign-in$/)
+    await openLibrary(page, 'nonmember')
+    await page.goto('/capabilities')
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await openLibrary(page, 'inactive')
+    await page.goto('/capabilities/new')
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await openLibrary(page, 'editor')
+    await page.getByRole('link', { name: 'Capabilities', exact: true }).click()
+    await expect(heading).toBeVisible()
+    await page.getByRole('link', { name: 'New capability' }).click()
+    await expect(page.getByLabel('Website placement')).toHaveValue('production')
+    await page.getByRole('button', { name: 'Create draft' }).click()
+    await expect(page).toHaveURL(/\/capabilities\/[\da-f-]{36}$/)
+    ids.push(page.url().split('/').at(-1)!)
+    await expect(publish).toBeDisabled()
+    expect((await publicRows()).data).toEqual([])
+    await en.fill(names[2])
+    await enDescription.fill('English production copy')
+    await page.getByLabel('Website placement').selectOption('both')
+    await page.getByRole('button', { name: 'French', exact: true }).click()
+    await page.getByLabel('French title').fill(`Bilingue ${token}`)
+    await page.getByLabel('French description').fill('Description française')
+    await page.locator('main').getByRole('link', { name: 'Capabilities', exact: true }).click()
+    await expect(page.getByRole('dialog')).toContainText('Discard unsaved changes?')
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(publish).toBeDisabled()
+    await save.click()
+    await expect(publish).toBeEnabled()
+    const transition = async (button: string, message: string) => {
+      await page.getByRole('button', { name: button, exact: true }).click()
+      await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+      await expect(page.getByText(message, { exact: true })).toBeVisible()
+    }
+    await transition('Publish capability', 'Capability published.')
+    expect((await publicRows()).data).toEqual([{ id: ids[2], title_en: names[2], title_fr: `Bilingue ${token}`,
+      description_en: 'English production copy', description_fr: 'Description française', placement: 'both' }])
+    await transition('Return to draft', 'Capability returned to draft.')
+    expect((await publicRows()).data).toEqual([])
+    await transition('Publish capability', 'Capability published.')
+    await transition('Archive capability', 'Capability archived.')
+    expect((await publicRows()).data).toEqual([])
+    await expect(page.getByRole('button', { name: 'Delete capability' })).toHaveCount(0)
+    await transition('Republish capability', 'Capability published.')
+    await page.getByRole('button', { name: 'English', exact: true }).click()
+    await enDescription.fill('An unsaved local edit')
+    sql(`update capabilities set description_en='Concurrent saved edit' where id='${ids[2]}';`)
+    await save.click()
+    await expect(page.getByRole('alert')).toContainText('changed in another session')
+    await expect(enDescription).toHaveValue('An unsaved local edit')
+
+    sql(`insert into capabilities(id,title_en,title_fr,description_en,description_fr,placement,display_order,status) values
+      ('${ids[0]}','${names[0]}','Production','Copy','Texte','production',100,'published'),
+      ('${ids[1]}','${names[1]}','Mariage','Copy','Texte','weddings',101,'draft');
+      update capabilities set display_order=102 where id='${ids[2]}';`)
+    await page.locator('main').getByRole('link', { name: 'Capabilities', exact: true }).click()
+    await page.getByRole('button', { name: 'Discard and leave' }).click()
+    await expect(heading).toBeVisible()
+    const search = page.getByRole('searchbox', { name: 'Search capabilities' })
+    const rows = page.getByRole('list', { name: 'Capabilities', exact: true }).getByRole('listitem')
+    await search.fill(`Bilingue ${token}`)
+    await expect(rows).toHaveCount(1)
+    await page.setViewportSize({ width: 390, height: 900 })
+    expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await search.fill(token)
+    await expect(rows).toHaveCount(3)
+    await page.getByLabel('Website section').selectOption('production')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText(names[0])
+    await page.getByLabel('Website section').selectOption('weddings')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText(names[1])
+    await page.getByLabel('Status', { exact: true }).selectOption('published')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText(names[2])
+    await page.getByLabel('Website section').selectOption('both')
+    await page.getByLabel('Status', { exact: true }).selectOption('')
+    await expect(rows).toHaveCount(1)
+    await page.getByLabel('Website section').selectOption('')
+    await expect(rows).toHaveCount(3)
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_CAPABILITY_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_CAPABILITY_SCREENSHOTS}/capabilities-${width}.png` })
+      }
+    }
+    if (existing) {
+      // Preserve owner-defined positions while exercising the UI against isolated rows.
+      await page.route('**/rest/v1/capabilities?**', route => {
+        const url = new URL(route.request().url())
+        if (route.request().method() === 'GET') url.searchParams.set('id', `in.(${ids.join(',')})`)
+        return route.continue({ url: url.toString() })
+      })
+      await page.route('**/rest/v1/rpc/save_capability_order', route => {
+        const { desired_order: desired } = route.request().postDataJSON() as { desired_order: string[] }
+        expect([...desired].sort()).toEqual([...ids].sort())
+        sql(desired.map((id, i) => `update capabilities set display_order=${i} where id='${id}';`).join('\n'))
+        return route.fulfill({ status: 204 })
+      })
+    }
+    await page.getByRole('link', { name: 'Arrange capabilities' }).click()
+    const ordered = page.getByRole('list', { name: 'Capability order' }).getByRole('listitem')
+    await page.getByRole('button', { name: `Move ${names[2]} earlier` }).click()
+    await expect(ordered.nth(1)).toContainText(names[2])
+    await page.reload()
+    await expect(ordered.nth(1)).toContainText(names[2])
+
+    if (existing) await page.unroute('**/rest/v1/capabilities?**')
+    sql(`insert into capabilities(id,title_en,display_order) values ${extra.map((id, index) =>
+      `('${id}','Extra ${token} ${index}',${index + 10})`).join(',')};`)
+    await page.locator('main').getByRole('link', { name: 'Capabilities', exact: true }).click()
+    await search.fill('Extra ' + token)
+    const pagination = page.getByRole('navigation', { name: 'Capability pages' })
+    await expect(pagination).toContainText('Page 1 of 3')
+    await expect(rows).toHaveCount(12)
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_CAPABILITY_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_CAPABILITY_SCREENSHOTS}/capabilities-many-${width}.png` })
+      }
+    }
+    await pagination.getByRole('button', { name: 'Next' }).click()
+    await expect(pagination).toContainText('Page 2 of 3')
+    await expect(rows.first()).toContainText(`Extra ${token} 12`)
+  } finally {
+    sql(`delete from capabilities where id in ('${[...ids, ...extra].join("','")}');`)
+  }
+})
+
+test('Capability covers and ordered portfolio links use the private Storage and anonymous REST contracts', async ({ page }) => {
+  test.setTimeout(75_000)
+  page.setDefaultTimeout(12_000)
+  const ids = Array.from({ length: 8 }, () => randomUUID())
+  const [capability, category, first, second, hidden, series, replacement, wedding] = ids
+  const token = 'Portfolio ' + capability.slice(0, 8)
+  const names = [`${token} First`, `${token} Second`, `${token} Hidden`]
+  const filename = `${capability}-cover.png`
+  const replacementName = `${capability}-replacement.png`
+  const replacementPath = `assets/${replacement}.png`
+  const bucket = anonymous.storage.from(mediaBucket)
+  paths.add(replacementPath)
+  const production = 'Production ' + token
+  sql(`begin;
+    insert into categories(id,slug,name_en,name_fr) values ('${category}','${fixture}-capability','Fixture','Essai');
+    insert into event_series(id,slug) values ('${series}','${fixture}-capability');
+    insert into projects(id,slug,title_en,title_fr,description_en,description_fr,category_id,event_series_id,status) values
+      ('${first}','${fixture}-capability-first','${names[0]}','Premier','Copy','Texte','${category}',null,'published'),
+      ('${second}','${fixture}-capability-second','${names[1]}','Deuxième','Copy','Texte','${category}',null,'published'),
+      ('${hidden}','${fixture}-capability-hidden','${names[2]}','Privé','Copy','Texte','${category}','${series}','published');
+    insert into capabilities(id,title_en,title_fr,description_en,description_fr,placement,display_order,status) values
+      ('${capability}','${production}','Production bilingue','Fixture copy','Texte','both',1,'draft'),
+      ('${wedding}','Wedding ${token}','Mariages','Fixture copy','Texte','weddings',2,'published');
+    commit;`)
+  try {
+    await openLibrary(page, 'editor')
+    await page.goto('/capabilities/' + capability)
+    await page.getByText('Cover image', { exact: true }).click()
+    const pixels = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 900
+      canvas.height = 600
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#375962'
+      context.fillRect(0, 0, 900, 600)
+      return canvas.toDataURL().split(',')[1]
+    }), 'base64')
+    await page.getByLabel('Choose cover image').setInputFiles({ name: filename, mimeType: 'image/png', buffer: pixels })
+    await expect(page.getByText('1 complete, 0 failed.')).toBeVisible()
+    const { id, object_path: full, thumbnail_object_path: thumbnail } = (await editor.from('media_assets')
+      .select('id,object_path,thumbnail_object_path').eq('original_filename', filename).single().throwOnError()).data!
+    expect(full && thumbnail).toBeTruthy()
+    const save = async () => {
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+      await expect(page.getByText('Changes saved.', { exact: true })).toBeVisible()
+    }
+    await save()
+    expect((await bucket.createSignedUrl(full!, 120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(thumbnail!, 120)).error).toBeTruthy()
+
+    expect((await editor.storage.from(mediaBucket).upload(replacementPath, pixels, { contentType: 'image/png' })).error).toBeNull()
+    sql(`insert into media_assets(id,media_type,storage_bucket,object_path,original_filename)
+      values ('${replacement}','image','${mediaBucket}','${replacementPath}','${replacementName}');
+      insert into project_media(project_id,media_asset_id,placement) values ('${hidden}','${replacement}','cover');`)
+    const selectCover = async (name: string) => {
+      await page.getByRole('button', { name: 'Select cover from Media Library' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('searchbox', { name: 'Search filenames' }).fill(name)
+      await dialog.getByRole('button', { name, exact: true }).click()
+      await dialog.getByRole('button', { name: 'Set cover', exact: true }).click()
+    }
+    await selectCover(replacementName)
+    await save()
+    expect(sql(`select cover_asset_id from capabilities where id='${capability}';`)).toBe(replacement)
+    await page.getByRole('button', { name: 'Clear cover' }).click()
+    await save()
+    expect(sql(`select cover_asset_id is null from capabilities where id='${capability}';`)).toBe('t')
+    await selectCover(filename)
+    await save()
+
+    async function openProjects() {
+      await page.getByRole('button', { name: 'Select projects' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('searchbox', { name: 'Search projects' }).fill(token)
+      return dialog
+    }
+    let dialog = await openProjects()
+    for (const name of names) await dialog.getByRole('checkbox', { name, exact: true }).check()
+    await dialog.getByRole('button', { name: 'Attach selected (3)' }).click()
+    const related = page.getByRole('list', { name: 'Related projects', exact: true })
+    await expect(related.getByRole('listitem')).toHaveCount(3)
+    await expect(related.getByRole('listitem').last()).toContainText('Hidden by series')
+    await expect(related.getByRole('listitem').last().locator('img')).toBeVisible()
+    dialog = await openProjects()
+    await expect(dialog.getByRole('checkbox', { name: names[0] + ' Already attached' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Select projects' })).toBeFocused()
+    sql(`update capability_projects set display_order=9 where capability_id='${capability}' and project_id='${first}';`)
+    await page.getByRole('button', { name: `Move ${names[1]} earlier` }).click()
+    await expect(page.getByRole('alert')).toContainText('Related projects changed in another session')
+    await expect(related.getByRole('listitem').first()).toContainText(names[1])
+    await page.getByRole('button', { name: `Move ${names[0]} earlier` }).click()
+    await expect(related.getByRole('listitem').nth(1)).toContainText(names[0])
+    await expect(page.getByText('Related projects saved.')).toBeVisible()
+
+    const transition = async (button: string, message: string) => {
+      await page.getByRole('button', { name: button, exact: true }).click()
+      await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+      await expect(page.getByText(message, { exact: true })).toBeVisible()
+    }
+    const selection = 'id,title_en,title_fr,description_en,description_fr,cover:media_assets!capabilities_cover_asset_id_fkey(storage_bucket,object_path,thumbnail_object_path,alt_text_en,alt_text_fr)'
+    const feed = () => anonymous.from('capabilities').select(selection).in('id', [capability, wedding]).order('display_order').order('id')
+    const individual = () => anonymous.from('capabilities')
+      .select(selection + ',capability_projects(display_order,project:projects(id,slug,title_en,title_fr,event_date))')
+      .eq('id', capability).order('display_order', { referencedTable: 'capability_projects' })
+      .order('project_id', { referencedTable: 'capability_projects' }).throwOnError()
+    expect((await individual()).data).toEqual([])
+    await transition('Publish capability', 'Capability published.')
+    expect((await feed().in('placement', ['production','both']).throwOnError()).data?.map(row => row.id)).toEqual([capability])
+    const weddings = (await feed().in('placement', ['weddings','both']).throwOnError()).data!
+    expect(weddings.map(row => row.id)).toEqual([capability, wedding])
+    expect(weddings[1].cover).toBeNull()
+    expect((await feed().eq('placement', 'both').throwOnError()).data?.map(row => row.id)).toEqual([capability])
+    const publicCapability = (await individual()).data![0]
+    expect(publicCapability).toMatchObject({
+      title_en: production, title_fr: 'Production bilingue', description_fr: 'Texte',
+      cover: { storage_bucket: mediaBucket, object_path: full, thumbnail_object_path: thumbnail },
+      capability_projects: [
+        { display_order: 0, project: { id: second, title_en: names[1], title_fr: 'Deuxième' } },
+        { display_order: 1, project: { id: first, title_en: names[0], title_fr: 'Premier' } },
+      ],
+    })
+    expect((await anonymous.from('capability_projects').select('project_id').eq('capability_id', capability).throwOnError())
+      .data?.map(row => row.project_id).sort()).toEqual([first, second].sort())
+    const previouslySigned = await bucket.createSignedUrl(full!, 120)
+    expect(previouslySigned.error).toBeNull()
+    expect((await bucket.createSignedUrl(thumbnail!, 120)).error).toBeNull()
+    expect((await bucket.createSignedUrl(replacementPath, 120)).error).toBeTruthy()
+
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(width)
+      if (process.env.BOUPROD_CAPABILITY_SCREENSHOTS) {
+        await page.locator('main').screenshot({ path: `${process.env.BOUPROD_CAPABILITY_SCREENSHOTS}/capability-editor-${width}.png` })
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await transition('Archive capability', 'Capability archived.')
+    await expect(related.getByRole('listitem')).toHaveCount(3)
+    expect((await individual()).data).toEqual([])
+    expect((await bucket.createSignedUrl(full!, 120)).error).toBeTruthy()
+    expect((await bucket.createSignedUrl(thumbnail!, 120)).error).toBeTruthy()
+    expect((await fetch(previouslySigned.data!.signedUrl)).ok).toBe(true)
+    sql(`insert into project_media(project_id,media_asset_id,placement) values ('${second}','${id}','gallery');`)
+    expect((await bucket.createSignedUrl(full!, 120)).error).toBeNull()
+    expect((await bucket.createSignedUrl(thumbnail!, 120)).error).toBeNull()
+    await page.getByRole('button', { name: `Remove ${names[2]} from capability` }).click()
+    await expect(related.getByRole('listitem')).toHaveCount(2)
+    expect(sql(`select count(*) from projects where id='${hidden}';`)).toBe('1')
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await openLibrary(page, 'admin')
+    await page.goto('/capabilities/' + capability)
+    await page.getByRole('button', { name: 'Delete capability' }).click()
+    await page.getByRole('button', { name: 'Delete permanently' }).click()
+    await expect(page).toHaveURL(/\/capabilities$/)
+    expect(sql(`select count(*) from capability_projects where capability_id='${capability}';`)).toBe('0')
+    expect(sql(`select count(*) from projects where id in ('${first}','${second}','${hidden}');`)).toBe('3')
+    expect(sql(`select count(*) from media_assets where id in ('${id}','${replacement}');`)).toBe('2')
+    expect((await editor.storage.from(mediaBucket).download(replacementPath)).error).toBeNull()
+    expect((await editor.storage.from(mediaBucket).download(full!)).error).toBeNull()
+    expect((await editor.storage.from(mediaBucket).download(thumbnail!)).error).toBeNull()
+  } finally {
+    sql(`delete from capabilities where id in ('${capability}','${wedding}');
+      delete from projects where id in ('${first}','${second}','${hidden}');
       delete from event_series where id='${series}'; delete from categories where id='${category}';`)
   }
 })
