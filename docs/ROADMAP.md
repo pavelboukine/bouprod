@@ -23,6 +23,11 @@
 | 6.4 · Services and production capabilities | Complete. Added bilingual placement, publication, shared covers, and ordered portfolio associations. Verified staff roles, anonymous feeds, private Storage, and responsive administration locally. |
 | 6.5 · Context-aware inquiries | Complete locally. Verified bilingual submissions, public-context snapshots, abuse controls, private inbox, outbox recovery and Mailpit delivery. Hosted security, scheduling, mail and privacy approval are production gates. |
 | 6.6 · Administration completion and review | Complete locally. Added Team, invitations, Account, and an operational overview. Verified membership safeguards, content and inquiry workflows, and anonymous contracts. See [production readiness](PRODUCTION_READINESS.md) for launch gates. |
+| H.1 · Infrastructure audit and deployment planning | Complete. Audited the local stack, migration history, and hosted dependencies. Documented the proposed architecture, costs, security gates, recovery, and approval requirements in the [hosted deployment plan](HOSTED_DEPLOYMENT_PLAN.md). |
+| H.2 · Isolated hosted rehearsal | Pending approval. Rehearse migration replay, Auth, Storage, inquiry delivery and retries, and synthetic backup and recovery in a separate hosted project. |
+| H.3 · Production security and service configuration | Pending H.2 acceptance and approval. Verify signed media expiry, server-side upload validation, public inquiry controls and operational configuration in staging. |
+| H.4 · Permanent hosted Supabase deployment | Pending H.3 acceptance and approval. Apply the approved migration and function release, bootstrap production Auth, and verify the permanent environment and backups. |
+| H.5 · Hosted administration deployment and acceptance | Pending H.4 acceptance and approval. Deploy the standalone admin to the approved HTTPS origin and verify Auth, routing, and isolation. |
 | 7 · Bare-bones public content integration | Exercise the content contract with representative bilingual content and verify public visibility rules. |
 | 8 · Frontend handoff and collaboration | Deliver verified examples and integration guidance to Matia. Resolve contract gaps with the public frontend. |
 | 9 · Testing and production launch | Test bilingual content, access boundaries, media, inquiries, and responsive behavior. Migrate production when ready. |
